@@ -1,6 +1,6 @@
-# mcp-api-bridge
+# MCP API Bridge: OpenAPI to MCP Generator
 
-**Bidirectional OpenAPI $\leftrightarrow$ MCP runtime proxy and standalone Python code generator.**
+**Work in progress: an OpenAPI-to-MCP generator and MCP-to-REST API bridge.**
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -9,17 +9,15 @@
 [![JSON Schema](https://img.shields.io/badge/JSON_Schema-Draft_2020--12-100E12?style=for-the-badge&logo=json&logoColor=white)](https://json-schema.org/)
 [![MCP stdio](https://img.shields.io/badge/MCP-stdio_Transport-8AB4F8?style=for-the-badge&logo=gnubash&logoColor=100E12)](https://modelcontextprotocol.io/)
 
-`mcp-api-bridge` compiles OpenAPI 3.x specifications and local `stdio` Model Context Protocol (MCP) servers into a single **Canonical Intermediate Representation (`BridgeIR`)**. From that IR, you can either run a live protocol bridge or emit self-contained, runnable `.py` servers with zero framework lock-in.
+MCP API Bridge is being built to turn an OpenAPI 3.x REST API into tools for a Model Context Protocol (MCP) client, and expose selected tools from a local MCP server as typed REST endpoints. The proposed design uses a shared intermediate representation, BridgeIR, for a runtime bridge and standalone Python code generation.
 
-![mcp-api-bridge Architecture & CLI Preview](./docs/preview.png)
+**Current status:** The repository has a README and package scaffolding. There is no verified runnable release or installation command yet. The architecture below is the intended design.
 
 ---
 
-## Core Architecture & Workflow
+## Proposed architecture
 
-Most API-to-MCP wrappers blindly map every REST endpoint 1:1 into LLM tool schemas—causing context bloat, broken `$ref` loops, and credential leakage—while naive MCP-to-API proxies spawn a new `stdio` subprocess on every HTTP request.
-
-`mcp-api-bridge` solves both directions through a shared IR layer:
+In the proposed OpenAPI-to-MCP flow, the bridge selects operations and maps their request schemas to tools. In the opposite direction, a gateway reuses a local MCP server session and exposes selected tool calls over HTTP. Both flows start from the same normalized data model:
 
 ```mermaid
 flowchart LR
@@ -45,3 +43,16 @@ flowchart LR
     IR --> R1
     IR --> R2
     IR --> C1
+```
+
+## When would you use this?
+
+- **Turn an OpenAPI spec into MCP tools:** expose selected REST operations to an MCP client without hand-writing each tool definition.
+- **Expose an MCP tool as a REST endpoint:** let an existing HTTP application call a tool from a local MCP server without speaking stdio directly.
+- **Generate a starter bridge:** produce Python code that a developer can review, test and adapt before deployment.
+
+**Français :** projet de passerelle entre une API REST décrite en OpenAPI et des outils MCP. Le runtime et la génération de code sont en préparation.
+
+**Hinglish:** OpenAPI wali REST API ko MCP tools mein badalne, ya MCP tools ko REST endpoints ki tarah expose karne ke liye planned bridge.
+
+Related: [AI engineering portfolio](https://iamreyansh.online/#projects) · [Model Context Protocol documentation](https://modelcontextprotocol.io/) · [OpenAPI specification](https://spec.openapis.org/oas/latest.html)

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -18,10 +20,26 @@ SPEC = Path(__file__).resolve().parents[1] / "examples" / "openapi.yaml"
 class StdioTest(unittest.TestCase):
     def test_inspect_works_without_base_url_and_is_deterministic(self) -> None:
         command = [sys.executable, "-m", "mcp_api_bridge", "inspect", str(SPEC)]
-        first = subprocess.run(command, check=True, capture_output=True, timeout=15)
-        second = subprocess.run(command, check=True, capture_output=True, timeout=15)
+        # Keep only platform startup settings; provider and backend credentials are not inherited.
+        env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "WINDIR") if key in os.environ}
+        first = subprocess.run(command, check=True, capture_output=True, timeout=15, env=env)
+        second = subprocess.run(command, check=True, capture_output=True, timeout=15, env=env)
         self.assertEqual(first.stdout, second.stdout)
         self.assertEqual([item["name"] for item in json.loads(first.stdout)], ["create_book", "get_book"])
+
+    def test_inspect_reports_auth_configuration_instead_of_asking_for_credentials(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            spec = Path(directory) / "rest.json"
+            spec.write_text(json.dumps({"version": 1, "operations": [{
+                "name": "lookup", "method": "GET", "path": "/items",
+                "parameters": [{"in": "header", "name": "X-API-Key", "schema": {"type": "string"}}],
+            }]}), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-m", "mcp_api_bridge", "inspect", str(spec)],
+                                    capture_output=True, text=True, check=False, timeout=15)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("lookup: header 'X-API-Key' is reserved", result.stderr)
+        self.assertIn("configure backend authentication separately", result.stderr)
 
     def test_real_mcp_client_and_backend(self) -> None:
         test_gateway.GatewayTest.setUpClass()

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import SplitResult, parse_qsl, urlsplit
 
 from ..ir import Operation, Parameter, allowed_header
 from ._common import (
@@ -40,6 +40,10 @@ def parse_url(value: Any) -> tuple[str, list[str]]:
             return parse_url(value.get("raw"))
         parts = sequence(value["path"], "Postman URL path")
         path = "/" + "/".join(path_variable(string(part, "URL segment")) for part in parts)
+        if "query" not in value and "raw" in value:
+            # Prefer explicit fields; the raw URL only fills in an omitted query list.
+            raw = split_url(string(value["raw"], "Postman raw URL"))
+            return safe_path(path), query_names(raw.query)
         query: list[str] = []
         for field in sequence(value.get("query", []), "Postman query"):
             field = mapping(field, "Postman query item")
@@ -47,17 +51,23 @@ def parse_url(value: Any) -> tuple[str, list[str]]:
                 continue
             query.append(string(field.get("key"), "Postman query key"))
         return safe_path(path), query
-    url = string(value, "Postman URL")
-    url = re.sub(r"^\{\{[A-Za-z_][A-Za-z0-9_-]*\}\}(?=/|$)", "https://example.invalid", url)
+    parts = split_url(string(value, "Postman URL"))
+    path = "/".join(path_variable(part) for part in (parts.path or "/").split("/"))
+    return safe_path(path), query_names(parts.query)
+
+
+def split_url(url: str) -> SplitResult:
+    url = re.sub(r"^\{\{[A-Za-z_][A-Za-z0-9_-]*\}\}(?=/|[?#]|$)", "https://example.invalid", url)
     parts = urlsplit(url)
     if parts.fragment or parts.username is not None or parts.password is not None:
         raise ValueError("Postman URLs cannot contain credentials or fragments")
-    if parts.netloc and (not parts.hostname or parts.scheme not in {"https", "http"}):
+    if (parts.scheme or parts.netloc) and (not parts.hostname or parts.scheme not in {"https", "http"}):
         raise ValueError("Postman URL must be relative or HTTP(S)")
-    path = "/".join(path_variable(part) for part in (parts.path or "/").split("/"))
-    return safe_path(path), [key for key, _ in parse_qsl(
-        parts.query, keep_blank_values=True, max_num_fields=1000,
-    )]
+    return parts
+
+
+def query_names(query: str) -> list[str]:
+    return [key for key, _ in parse_qsl(query, keep_blank_values=True, max_num_fields=1000)]
 
 
 def operations(root: dict[str, Any]) -> list[Operation]:
@@ -105,7 +115,8 @@ def operations(root: dict[str, Any]) -> list[Operation]:
                     options = mapping(payload.get("options", {}), "Postman body options")
                     raw = mapping(options.get("raw", {}), "Postman raw options")
                     is_json = raw.get("language") == "json" or any(
-                        isinstance(h, dict) and str(h.get("key", "")).lower() == "content-type"
+                        isinstance(h, dict) and h.get("disabled", False) is not True
+                        and str(h.get("key", "")).lower() == "content-type"
                         and str(h.get("value", "")).partition(";")[0].strip().lower() == "application/json"
                         for h in req.get("header", [])
                     )

@@ -49,11 +49,19 @@ jobs:
           ruff check cli.py mcp_api_bridge tests scripts examples
       - name: Verify wheel and installed module entry points
         run: |
-          python -m pip wheel --no-deps --wheel-dir /tmp/bridge-wheel .
-          python -m pip install /tmp/bridge-wheel/*.whl
-          cd /tmp
+          expected="mcp-api-bridge $(node -p 'require("./package.json").version')"
+          tmp="$(mktemp -d)"
+          python -m pip wheel --no-deps --wheel-dir "$tmp" .
+          wheels=("$tmp"/mcp_api_bridge-*.whl)
+          test "${#wheels[@]}" -eq 1
+          test -f "${wheels[0]}"
+          python -m pip install "${wheels[0]}"
+          cd "$tmp"
           python -m mcp_api_bridge --help
           mcp-api-bridge --help
+          test "$(python -m mcp_api_bridge --version)" = "$expected"
+          test "$(mcp-api-bridge --version)" = "$expected"
+          python -m pip check
       - name: Verify npm tarball launcher
         run: |
           spec="$PWD/examples/openapi.yaml"

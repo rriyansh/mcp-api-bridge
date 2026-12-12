@@ -31,6 +31,7 @@ jobs:
       - run: python -m pip check
       - run: python -m compileall -q mcp_api_bridge tests
       - run: python -m unittest discover -s tests -v
+      - run: mcp-api-bridge --version
       - run: mcp-api-bridge --help
 
   distribution:
@@ -56,11 +57,13 @@ jobs:
       - name: Verify npm tarball launcher
         run: |
           spec="$PWD/examples/openapi.yaml"
+          version="$(node -p 'require("./package.json").version')"
           python -m pip install uv==0.13.13
           node --check bin/mcp-api-bridge.cjs
           pack="$(npm pack --pack-destination /tmp)"
           cd /tmp
           if tar -tzf "/tmp/$pack" | grep -E '__pycache__|[.]pyc$'; then exit 1; fi
+          test "$(npx --yes --package="/tmp/$pack" mcp-api-bridge --version)" = "mcp-api-bridge $version"
           npx --yes --package="/tmp/$pack" mcp-api-bridge inspect "$spec" | grep '"name": "get_book"'
       - name: Verify Docker entry point
         run: |

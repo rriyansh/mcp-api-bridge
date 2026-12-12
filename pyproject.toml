@@ -1,1 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
 
+[project]
+name = "mcp-api-bridge"
+version = "0.1.0"
+description = "Convert local API specifications into MCP tools without an AI service or API key."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Reyansh Dixit"}]
+keywords = ["mcp", "model-context-protocol", "openapi", "swagger", "postman", "graphql", "cli"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Code Generators",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "graphql-core>=3.2.6,<3.3",
+    "jsonschema>=4.23,<5",
+    "mcp>=1.29,<2",
+    "PyYAML>=6.0.2,<7",
+]
+
+[project.urls]
+Homepage = "https://github.com/rriyansh/mcp-api-bridge"
+Documentation = "https://github.com/rriyansh/mcp-api-bridge#readme"
+Issues = "https://github.com/rriyansh/mcp-api-bridge/issues"
+
+[project.scripts]
+mcp-api-bridge = "mcp_api_bridge.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["mcp_api_bridge*"]

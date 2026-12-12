@@ -1,0 +1,158 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from graphql import build_schema, parse, validate
+
+from mcp_api_bridge.ir import validate_operations
+from mcp_api_bridge.parsers import load_operations
+
+
+class TestSources(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+
+    def load(self, value, suffix=".json", kind="auto", **kwargs):
+        path = Path(self.temp.name) / ("source" + suffix)
+        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+        operations = load_operations(path, kind, **kwargs)
+        validate_operations(operations)
+        return operations
+
+    def test_openapi_yaml(self):
+        op, = self.load("""
+openapi: 3.1.0
+paths:
+  /pets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    get:
+      operationId: read_pet
+      summary: Read a pet
+      parameters:
+        - name: detail
+          in: query
+          schema: {type: boolean}
+components:
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: {type: integer}
+""", ".yaml")
+        self.assertEqual(op.name, "read_pet")
+        self.assertEqual(op.input_schema()["required"], ["path"])
+        self.assertEqual(op.input_schema()["properties"]["query"]["properties"]["detail"], {"type": "boolean"})
+
+    def test_openapi_nullable_body_and_references(self):
+        op, = self.load({
+            "openapi": "3.0.3",
+            "paths": {"/person": {"post": {"requestBody": {"content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/person"}},
+            }, "required": True}}}},
+            "components": {"schemas": {"person": {"type": "object", "properties": {
+                "nickname": {"type": "string", "nullable": True},
+            }}}},
+        })
+        self.assertEqual(op.body_schema["properties"]["nickname"]["type"], ["string", "null"])
+        self.assertTrue(op.body_required)
+        self.assertFalse(op.read_only)
+
+    def test_swagger_2(self):
+        op, = self.load({
+            "swagger": "2.0", "basePath": "/v2", "consumes": ["application/json"],
+            "paths": {"/pets/{id}": {"put": {"parameters": [
+                {"in": "path", "name": "id", "type": "integer", "required": True,
+                 "minimum": 0, "exclusiveMinimum": True},
+                {"in": "body", "name": "pet", "schema": {"type": "object"}},
+            ]}}},
+        })
+        self.assertEqual(op.path, "/v2/pets/{id}")
+        self.assertEqual(op.parameters[0].schema, {"type": "integer", "exclusiveMinimum": 0})
+        self.assertEqual(op.body_schema, {"type": "object"})
+
+    def test_reject_external_reference(self):
+        with self.assertRaisesRegex(ValueError, "external"):
+            self.load({"openapi": "3.0.3", "paths": {"/pet": {"$ref": "https://example.org/openapi.json"}}})
+
+    def test_reject_recursive_schema(self):
+        with self.assertRaisesRegex(ValueError, "Circular"):
+            self.load({
+                "version": 1,
+                "operations": [{"name": "p", "method": "post", "path": "/p",
+                                "body": {"$ref": "#/definitions/p"}}],
+                "definitions": {"p": {"type": "object", "properties": {"p": {"$ref": "#/definitions/p"}}}},
+            })
+
+    def test_reject_unspecified_path_placeholder(self):
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            self.load({"version": 1, "operations": [{"name": "p", "method": "get", "path": "/{p}"}]})
+
+    def test_reject_path_with_encoded_separator(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported operation path"):
+            self.load({"version": 1, "operations": [{"name": "p", "method": "get", "path": "/%2fp"}]})
+
+    def test_reject_duplicate_json_and_yaml_keys(self):
+        for source, suffix in [('{"x":1,"x":2}', ".json"), ("x: 1\nx: 2", ".yaml")]:
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "Duplicate"):
+                self.load(source, suffix)
+
+    def test_reject_yaml_alias(self):
+        with self.assertRaisesRegex(ValueError, "anchors and aliases"):
+            self.load("x: &a true\ny: *a", ".yaml")
+
+    def test_reject_doc_budget(self):
+        with self.assertRaisesRegex(ValueError, "exceeds 2 MiB"):
+            self.load(" " * (2 * 1024 * 1024 + 1))
+
+    def test_reject_duplicate_operation_names(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate operation"):
+            op = {"name": "p", "method": "get", "path": "/p"}
+            self.load({"version": 1, "operations": [op, op]})
+
+    def test_rest_manifest(self):
+        op, = self.load({"version": 1, "operations": [{
+            "name": "search", "method": "GET", "path": "/items",
+            "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}, "required": True}],
+        }]})
+        self.assertTrue(op.read_only)
+        self.assertEqual(["query"], op.input_schema()["required"])
+
+    def test_postman(self):
+        op, = self.load({
+            "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+            "item": [{"name": "Inventory", "item": [{"name": "Update item", "request": {
+                "method": "PUT", "url": "{{baseUrl}}/items/:id?depth=example",
+                "header": [{"key": "Authorization", "value": "secret"}, {"key": "X-Trace", "value": "example"}],
+                "body": {"mode": "raw", "raw": '{"secret":"example"}',
+                         "options": {"raw": {"language": "json"}}},
+            }}]}],
+        })
+        self.assertEqual(op.name, "Inventory_Update_item")
+        self.assertEqual(op.path, "/items/{id}")
+        self.assertEqual([(p.location, p.name) for p in op.parameters],
+                         [("path", "id"), ("query", "depth"), ("header", "X-Trace")])
+        self.assertEqual(op.body_schema, {})
+        self.assertNotIn("secret", repr(op))
+
+    def test_graphql(self):
+        sdl = """
+            enum Level { BRIEF FULL }
+            type User { id: ID! name: String profile: User }
+            type Query { user(id: ID!, level: Level! = BRIEF): User }
+            type Mutation { delete(id: ID!): Boolean }
+        """
+        op, = self.load(sdl, ".graphql", graphql_path="/query")
+        self.assertEqual(op.path, "/query")
+        self.assertTrue(op.read_only)
+        self.assertIn("__typename id name", op.graphql_query)
+        self.assertIn("Level! = BRIEF", op.graphql_query)
+        self.assertFalse(op.parameters[1].required)
+        self.assertEqual(validate(build_schema(sdl), parse(op.graphql_query)), [])
+
+    def test_graphql_rejects_complex_input(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported GraphQL argument"):
+            self.load("input Input { x: Int } type Query { f(i: Input): Int }", ".graphql")

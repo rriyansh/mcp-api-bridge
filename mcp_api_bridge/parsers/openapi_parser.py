@@ -1,1 +1,165 @@
+"""Compile JSON HTTP operations from OpenAPI or Swagger."""
+from __future__ import annotations
 
+from typing import Any
+
+from ..ir import Operation, Parameter
+from ._common import (
+    METHODS,
+    PATH_PARAM,
+    SchemaResolver,
+    boolean,
+    mapping,
+    operation_name,
+    safe_path,
+    sequence,
+    slug,
+    string,
+    verb,
+)
+
+SCALARS = {"string", "integer", "number", "boolean"}
+
+
+def description(obj: dict[str, Any]) -> str:
+    return string(obj.get("description", obj.get("summary", "")), "Description")[:4096]
+
+
+def parameter(
+    raw: Any, resolver: SchemaResolver, swagger: bool, *, manifest: bool = False,
+) -> Parameter:
+    p = resolver.object(raw)
+    location = string(p.get("in"), "Parameter location")
+    if location not in {"path", "query", "header"}:
+        raise ValueError(f"Unsupported parameter location: {location!r}")
+    name = string(p.get("name"), "Parameter name")
+    required = boolean(p.get("required", manifest and location == "path"), "Parameter required")
+    if location == "path" and not required:
+        raise ValueError("Path parameters must be required")
+    if ("content" in p or p.get("allowReserved") or p.get("allowEmptyValue")
+            or "collectionFormat" in p):
+        raise ValueError("Only plain scalar HTTP parameters are supported")
+    if "style" in p and p["style"] != ("form" if location == "query" else "simple"):
+        raise ValueError("Non-default parameter serialization is not supported")
+    if swagger:
+        keys = {"type", "format", "enum", "default", "minimum", "maximum",
+                "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength",
+                "multipleOf", "pattern"}
+        raw_schema = {k: p[k] for k in keys & p.keys()}
+    else:
+        raw_schema = p.get("schema")
+    schema = resolver.schema(raw_schema)
+    t = schema.get("type")
+    if not isinstance(t, str) or t not in SCALARS:
+        raise ValueError("HTTP parameters must have a scalar type")
+    return Parameter(name=name, location=location, schema=schema, required=required)
+
+
+def groups(values: Any, resolver: SchemaResolver) -> dict[tuple[str, str], dict[str, Any]]:
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for value in sequence(values, "Parameters"):
+        p = resolver.object(value)
+        location = string(p.get("in"), "Parameter location")
+        name = string(p.get("name"), "Parameter name")
+        key = location, name.lower() if location == "header" else name
+        if key in out:
+            raise ValueError(f"Duplicate parameter: {key!r}")
+        out[key] = p
+    return out
+
+
+def json_body_v3(raw: Any, resolver: SchemaResolver) -> tuple[dict[str, Any], bool]:
+    body = resolver.object(raw)
+    content = mapping(body.get("content"), "Request body content")
+    if "application/json" not in content:
+        raise ValueError("Only application/json request bodies are supported")
+    media = mapping(content["application/json"], "Application/json media type")
+    return resolver.schema(media.get("schema")), boolean(
+        body.get("required", False), "Request body required",
+    )
+
+
+def operations(root: dict[str, Any], *, swagger: bool) -> list[Operation]:
+    if swagger:
+        if root.get("swagger") != "2.0":
+            raise ValueError("Expected Swagger 2.0")
+    else:
+        import re
+        version = string(root.get("openapi"), "OpenAPI version")
+        if not re.fullmatch(r"3\.[01]\.\d+", version):
+            raise ValueError("Expected OpenAPI 3.0.x or 3.1.x")
+        if "jsonSchemaDialect" in root:
+            raise ValueError("Custom OpenAPI schema dialects are not supported")
+    resolver = SchemaResolver(root)
+    out: list[Operation] = []
+    for path, raw_path in mapping(root.get("paths"), "Paths").items():
+        if path.startswith("x-"):
+            continue
+        safe_path(path)
+        common = resolver.object(raw_path)
+        common_parameters = groups(common.get("parameters", []), resolver)
+        for method, raw_op in common.items():
+            if method not in METHODS:
+                if method == "trace":
+                    raise ValueError("TRACE operations are not supported")
+                continue
+            op = resolver.object(raw_op)
+            combined = common_parameters | groups(op.get("parameters", []), resolver)
+            body_schema: dict[str, Any] | None = None
+            body_required = False
+            if swagger:
+                payload = [p for (location, _), p in combined.items() if location == "body"]
+                if len(payload) > 1:
+                    raise ValueError("Swagger operation has more than one body")
+                if payload:
+                    if "application/json" not in sequence(
+                        op.get("consumes", root.get("consumes", [])), "Swagger consumes",
+                    ):
+                        raise ValueError("Swagger body must declare application/json")
+                    body_schema = resolver.schema(payload[0].get("schema"))
+                    body_required = boolean(payload[0].get("required", False), "Body required")
+            elif "requestBody" in op:
+                body_schema, body_required = json_body_v3(op["requestBody"], resolver)
+            parameters = tuple(parameter(p, resolver, swagger) for (location, _), p in combined.items()
+                               if not (location == "body" and swagger))
+            base = root.get("basePath", "") if swagger else ""
+            base = safe_path(base).rstrip("/") if base else ""
+            actual_path = safe_path(base + path)
+            represented = {p.name for p in parameters if p.location == "path"}
+            if represented != set(PATH_PARAM.findall(actual_path)):
+                raise ValueError(f"Path parameter mismatch for {actual_path!r}")
+            name = operation_name(op["operationId"]) if "operationId" in op else slug(method + "_" + path)
+            out.append(Operation(
+                name=name, description=description(op), method=verb(method), path=actual_path,
+                parameters=parameters, body_schema=body_schema, body_required=body_required,
+            ))
+    return out
+
+
+def rest_manifest(root: dict[str, Any]) -> list[Operation]:
+    if type(root.get("version")) is not int or root.get("version") != 1:
+        raise ValueError("REST manifest requires integer version 1")
+    resolver = SchemaResolver(root)
+    out: list[Operation] = []
+    for value in sequence(root.get("operations"), "REST operations"):
+        op = mapping(value, "REST operation")
+        if unexpected := set(op) - {
+            "name", "description", "method", "path", "parameters", "body", "bodyRequired",
+        }:
+            raise ValueError(f"Unknown REST operation fields: {', '.join(sorted(unexpected))}")
+        parameters = tuple(parameter(p, resolver, False, manifest=True)
+                           for p in groups(op.get("parameters", []), resolver).values())
+        path = safe_path(op.get("path"))
+        represented = {p.name for p in parameters if p.location == "path"}
+        if represented != set(PATH_PARAM.findall(path)):
+            raise ValueError(f"Path parameter mismatch for {path!r}")
+        body = resolver.schema(op["body"]) if "body" in op else None
+        required = boolean(op.get("bodyRequired", False), "Body required")
+        if required and body is None:
+            raise ValueError("bodyRequired needs a body schema")
+        out.append(Operation(
+            name=operation_name(op.get("name")), description=description(op),
+            method=verb(op.get("method")), path=path, parameters=parameters,
+            body_schema=body, body_required=required,
+        ))
+    return out

@@ -1,72 +1,104 @@
-# MCP API Bridge: OpenAPI to MCP Generator
+# MCP API Bridge
 
-**Work in progress: an OpenAPI-to-MCP generator and MCP-to-REST API bridge.**
+Convert OpenAPI, Swagger, Postman, REST and GraphQL definitions into callable **Model Context Protocol (MCP)** tools without an AI-service subscription or model API key.
 
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Pydantic v2](https://img.shields.io/badge/Pydantic-v2-E92063?style=for-the-badge&logo=pydantic&logoColor=white)](https://docs.pydantic.dev/)
-[![OpenAPI 3.x](https://img.shields.io/badge/OpenAPI-3.x-6BA539?style=for-the-badge&logo=openapiinitiative&logoColor=white)](https://www.openapis.org/)
-[![JSON Schema](https://img.shields.io/badge/JSON_Schema-Draft_2020--12-100E12?style=for-the-badge&logo=json&logoColor=white)](https://json-schema.org/)
-[![MCP stdio](https://img.shields.io/badge/MCP-stdio_Transport-8AB4F8?style=for-the-badge&logo=gnubash&logoColor=100E12)](https://modelcontextprotocol.io/)
+![Monochrome terminal preview of the MCP API Bridge inspect and serve commands](docs/preview.svg)
 
-MCP API Bridge is being built to turn an OpenAPI 3.x REST API into tools for a Model Context Protocol (MCP) client, and expose selected tools from a local MCP server as typed REST endpoints. The proposed design uses a shared intermediate representation, BridgeIR, for a runtime bridge and standalone Python code generation.
+The bridge has two jobs: `inspect` turns a local definition into a reviewable tool catalog, and `serve` exposes the catalog to an MCP client over stdio. Tool names and JSON Schemas come from code, not from a model. Only an actual tool call contacts the single backend configured by the operator. An upstream API can still require its own credentials or charge for use.
 
-**Current status:** The repository has a README and package scaffolding. There is no verified runnable release or installation command yet. The architecture below is the intended design.
+## Quickstart
 
----
+With Python 3.11+, Git and a virtual environment:
 
-## Design preview
-
-![Proposed MCP API Bridge architecture: OpenAPI or MCP input, parsers, BridgeIR, and planned MCP, REST and Python outputs](docs/architecture.svg)
-
-This drawing is a design preview, not a working demo. There is no installation or runnable quickstart for the current branch.
-
-| Planned area | Scaffold | What must be implemented before use |
-| --- | --- | --- |
-| CLI and packaging | [cli.py](cli.py), [pyproject.toml](pyproject.toml) | Define the entry point, arguments and dependencies |
-| Input and data model | [parsers](mcp_api_bridge/parsers), [ir.py](mcp_api_bridge/ir.py) | Normalize and validate operations, parameters and schemas |
-| Runtime and generation | [runtime](mcp_api_bridge/runtime), [codegen](mcp_api_bridge/codegen) | Implement discovery and invocation in both directions, then verify generated code against local fixtures |
-
-An initial acceptance test can use a small local OpenAPI fixture with one read-only operation, then a mock MCP server with one read-only tool. Verify schema validation and clear errors before considering deployment. No test results or supported operation coverage are claimed here.
-
-## Proposed architecture
-
-In the proposed OpenAPI-to-MCP flow, the bridge selects operations and maps their request schemas to tools. In the opposite direction, a gateway reuses a local MCP server session and exposes selected tool calls over HTTP. Both flows start from the same normalized data model:
-
-```mermaid
-flowchart LR
-    subgraph Inputs
-        OAPI[OpenAPI 3.x JSON / YAML]
-        MCPIN[Upstream MCP Server<br/>stdio Subprocess]
-    end
-
-    subgraph Core["Canonical Compiler"]
-        P1[Cycle-Safe $ref & allOf<br/>OpenAPI Parser]
-        P2[tools/list<br/>MCP Introspector]
-        IR[(BridgeIR<br/>Normalized Capabilities)]
-    end
-
-    subgraph Outputs["Execution & Codegen Targets"]
-        R1[Live MCP stdio Server<br/>Runtime Auth Injection]
-        R2[Live FastAPI Gateway<br/>Persistent stdio Session + Auto-Reconnect]
-        C1[Standalone Python Artifacts<br/>generated_mcp_server.py / generated_api_gateway.py]
-    end
-
-    OAPI --> P1 --> IR
-    MCPIN --> P2 --> IR
-    IR --> R1
-    IR --> R2
-    IR --> C1
+```sh
+git clone https://github.com/rriyansh/mcp-api-bridge.git
+cd mcp-api-bridge
+python -m pip install .
+mcp-api-bridge inspect examples/openapi.yaml
+mcp-api-bridge serve examples/openapi.yaml --base-url http://127.0.0.1:8000
 ```
 
-## When would you use this?
+The sample expects a backend at the URL supplied to `serve`; it does not start a backend. Run `python examples/books_backend.py` in a separate terminal for a local demo. A host can launch the bridge like this, substituting absolute paths:
 
-- **Turn an OpenAPI spec into MCP tools:** expose selected REST operations to an MCP client without hand-writing each tool definition.
-- **Expose an MCP tool as a REST endpoint:** let an existing HTTP application call a tool from a local MCP server without speaking stdio directly.
-- **Generate a starter bridge:** produce Python code that a developer can review, test and adapt before deployment.
+```json
+{
+  "mcpServers": {
+    "books": {
+      "command": "/absolute/path/to/venv/bin/mcp-api-bridge",
+      "args": [
+        "serve",
+        "/absolute/path/to/mcp-api-bridge/examples/openapi.yaml",
+        "--base-url", "http://127.0.0.1:8000"
+      ]
+    }
+  }
+}
+```
 
-**Français :** projet de passerelle entre une API REST décrite en OpenAPI et des outils MCP. Le runtime et la génération de code sont en préparation.
+The sample exposes `get_book` by default. Call it with `{"path":{"book":"demo"},"query":{"language":"en"}}`. Catalog inspection still shows `create_book` marked `read_only: false`; it is not advertised or callable without `--allow-write`.
 
-**Hinglish:** OpenAPI wali REST API ko MCP tools mein badalne, ya MCP tools ko REST endpoints ki tarah expose karne ke liye planned bridge.
+### Install from Git or run in a container
 
-Related: [AI engineering portfolio](https://iamreyansh.online/#projects) · [Model Context Protocol documentation](https://modelcontextprotocol.io/) · [OpenAPI specification](https://spec.openapis.org/oas/latest.html)
+```sh
+python -m pip install 'git+https://github.com/rriyansh/mcp-api-bridge.git'
+```
+
+With Node.js 20+, Git, Python 3.11+ and `uvx` on PATH (source launcher, not an npm registry package):
+
+```sh
+npx --yes --package='git+https://github.com/rriyansh/mcp-api-bridge.git' mcp-api-bridge inspect ./openapi.yaml
+```
+
+With Docker, from the checkout:
+
+```sh
+docker build -t mcp-api-bridge .
+docker run --rm --network none -v "$PWD/examples:/work:ro" mcp-api-bridge inspect /work/openapi.yaml
+```
+
+For a host-launched Docker MCP server, keep stdin open with `-i`, omit `-t`, and give it a reachable backend URL. Container localhost is not the host's localhost. Pin a reviewed commit or tag for team installs. Installation fetches open-source dependencies; compilation needs no Internet after install.
+
+## What it supports
+
+| Input | Example | Scope |
+| --- | --- | --- |
+| OpenAPI 3.0/3.1 | [openapi.yaml](examples/openapi.yaml) | JSON or YAML, paths/operations, simple HTTP parameters, JSON request bodies, resolvable local references |
+| Swagger 2.0 | `inspect swagger.json --format swagger` | JSON or YAML, `basePath`, JSON payloads |
+| Postman 2.0/2.1 | `inspect collection.json --format postman` | Saved requests and folders, JSON bodies; saved credentials and backend hosts are not imported |
+| Raw REST | [rest.json](examples/rest.json) | Explicit version-1 operations, methods, paths and schemas. An arbitrary URL does not describe its own operations. |
+| GraphQL SDL | [schema.graphql](examples/schema.graphql) | Query root fields, standard scalar/enum/list arguments, fixed result selection. No endpoint introspection or arbitrary query input. |
+
+For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add `--graphql-path /api/graphql` to point at a different path when serving. The bridge generates read-only GraphQL queries and supplies tool inputs as variables. Mutations and subscriptions are not exposed.
+
+## Architecture
+
+![Monochrome architecture diagram: local definitions become validated tools, then stdio calls reach a configured backend](docs/architecture.svg)
+
+1. Read a local definition, select its adapter and normalize operations in stable name order.
+2. Validate tool names, paths and the resulting JSON Schemas. `inspect` emits the catalog and exits.
+3. With `serve`, the MCP host lists tools and sends JSON arguments over stdio. Arguments are grouped as `path`, `query`, `headers`, `body` or GraphQL `variables`.
+4. Validate arguments before issuing an HTTP request to the operator's backend. Return bounded UTF-8 text or JSON to the host.
+
+### Flags and operational limits
+
+| Option | Meaning |
+| --- | --- |
+| `--format auto` | Detect input from its extension and data shape. Explicit values: `openapi`, `swagger`, `postman`, `rest`, `graphql`. |
+| `--base-url URL` | Required for `serve`; one explicit HTTP(S) origin and optional path prefix. Server addresses embedded in specs are not trusted. |
+| `--timeout SECONDS` | Network socket timeout, 10 seconds default, bounded to 0.1–60 seconds. It is not a total wall-clock deadline. |
+| `--allow-write` | Explicitly enable REST operations outside GET, HEAD and OPTIONS. Only enable it on an approved API. |
+| `--bearer-env VARIABLE` | Optional existing backend bearer token read from an environment variable; HTTPS required. Not needed for local inspection or unauthenticated APIs. |
+| `--graphql-path PATH` | Fixed GraphQL route, default `/graphql`. |
+
+Input files are limited to 2 MiB and 512 operations. HTTP arguments and responses are capped at 1 MiB. Redirects, environment proxies, compressed/binary responses, network references, cyclic schema references, regex constraints, multipart/cookie input and complex REST parameter serialization are not supported. Use local trusted definitions and a least-privilege backend account. Treat upstream results as untrusted data. This is a local stdio tool, not a hosted gateway or an authorization boundary. The bridge does not guarantee that an upstream GET endpoint is side-effect-free.
+
+## Reproducible benchmark and validation
+
+A synthetic OpenAPI JSON file with **250 operations / 43,865 bytes** took **407 ms median** (373–683 ms, seven timed runs after warm-up) to parse and validate on Linux x86-64, Python 3.12.16. This is in-process compilation, not wall-clock install, CLI startup or API latency.
+
+```sh
+python scripts/benchmark.py --operations 250 --runs 7
+python -m unittest discover -s tests -v
+```
+
+Tests exercise malformed definitions, every input adapter, argument validation, request/response boundaries and an actual MCP subprocess talking to a local HTTP fixture. See [contributing](CONTRIBUTING.md) for the development workflow. Code is [MIT licensed](LICENSE).

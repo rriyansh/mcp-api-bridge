@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "operations": [
+    {
+      "name": "get_book",
+      "method": "GET",
+      "path": "/books/{book}",
+      "parameters": [
+        {"name": "book", "in": "path", "required": true, "schema": {"type": "string"}}
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import argparse
 import asyncio
 import json
 import sys
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from .ir import BridgeError, validate_operations
@@ -13,8 +14,16 @@ from .parsers import load_operations
 FORMATS = ("auto", "openapi", "swagger", "postman", "rest", "graphql")
 
 
+def _version() -> str:
+    try:
+        return version("mcp-api-bridge")
+    except PackageNotFoundError:
+        return "development checkout"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mcp-api-bridge", description="Compile local API specs into MCP tools.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (
         ("inspect", "Validate a local spec and print the MCP tool catalog without network access"),

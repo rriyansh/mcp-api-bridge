@@ -15,6 +15,20 @@ MCP API Bridge is being built to turn an OpenAPI 3.x REST API into tools for a M
 
 ---
 
+## Design preview
+
+![Proposed MCP API Bridge architecture: OpenAPI or MCP input, parsers, BridgeIR, and planned MCP, REST and Python outputs](docs/architecture.svg)
+
+This drawing is a design preview, not a working demo. There is no installation or runnable quickstart for the current branch.
+
+| Planned area | Scaffold | What must be implemented before use |
+| --- | --- | --- |
+| CLI and packaging | [cli.py](cli.py), [pyproject.toml](pyproject.toml) | Define the entry point, arguments and dependencies |
+| Input and data model | [parsers](mcp_api_bridge/parsers), [ir.py](mcp_api_bridge/ir.py) | Normalize and validate operations, parameters and schemas |
+| Runtime and generation | [runtime](mcp_api_bridge/runtime), [codegen](mcp_api_bridge/codegen) | Implement discovery and invocation in both directions, then verify generated code against local fixtures |
+
+An initial acceptance test can use a small local OpenAPI fixture with one read-only operation, then a mock MCP server with one read-only tool. Verify schema validation and clear errors before considering deployment. No test results or supported operation coverage are claimed here.
+
 ## Proposed architecture
 
 In the proposed OpenAPI-to-MCP flow, the bridge selects operations and maps their request schemas to tools. In the opposite direction, a gateway reuses a local MCP server session and exposes selected tool calls over HTTP. Both flows start from the same normalized data model:

@@ -14,6 +14,7 @@ With Python 3.11+, Git and a virtual environment:
 git clone https://github.com/rriyansh/mcp-api-bridge.git
 cd mcp-api-bridge
 python -m pip install .
+mcp-api-bridge --version
 mcp-api-bridge inspect examples/openapi.yaml
 mcp-api-bridge serve examples/openapi.yaml --base-url http://127.0.0.1:8000
 ```
@@ -40,13 +41,13 @@ The sample exposes `get_book` by default. Call it with `{"path":{"book":"demo"},
 ### Install from Git or run in a container
 
 ```sh
-python -m pip install 'git+https://github.com/rriyansh/mcp-api-bridge.git'
+python -m pip install 'git+https://github.com/rriyansh/mcp-api-bridge.git@v0.1.1'
 ```
 
 With Node.js 20+, Git, Python 3.11+ and `uvx` on PATH (source launcher, not an npm registry package):
 
 ```sh
-npx --yes --package='git+https://github.com/rriyansh/mcp-api-bridge.git' mcp-api-bridge inspect ./openapi.yaml
+npx --yes --package='git+https://github.com/rriyansh/mcp-api-bridge.git@v0.1.1' mcp-api-bridge inspect ./openapi.yaml
 ```
 
 With Docker, from the checkout:
@@ -87,6 +88,7 @@ For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add `--grap
 
 | Option | Meaning |
 | --- | --- |
+| `--version` | Print the installed bridge version without a spec file. |
 | `--format auto` | Detect input from its extension and data shape. Explicit values: `openapi`, `swagger`, `postman`, `rest`, `graphql`. |
 | `--base-url URL` | Required for `serve`; one explicit HTTP(S) origin and optional path prefix. Server addresses embedded in specs are not trusted. |
 | `--timeout SECONDS` | Network socket timeout, 10 seconds default, bounded to 0.1–60 seconds. It is not a total wall-clock deadline. |

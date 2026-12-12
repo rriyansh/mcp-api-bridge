@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from importlib.metadata import version
 from pathlib import Path
 
 import test_gateway
@@ -18,6 +19,14 @@ SPEC = Path(__file__).resolve().parents[1] / "examples" / "openapi.yaml"
 
 
 class StdioTest(unittest.TestCase):
+    def test_version_matches_installed_package_without_a_spec(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", "mcp_api_bridge", "--version"],
+            check=True, capture_output=True, timeout=15, text=True,
+        )
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout.strip(), f"mcp-api-bridge {version('mcp-api-bridge')}")
+
     def test_inspect_works_without_base_url_and_is_deterministic(self) -> None:
         command = [sys.executable, "-m", "mcp_api_bridge", "inspect", str(SPEC)]
         # Keep only platform startup settings; provider and backend credentials are not inherited.

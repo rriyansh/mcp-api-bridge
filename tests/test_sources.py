@@ -74,6 +74,29 @@ components:
         self.assertEqual(op.parameters[0].schema, {"type": "integer", "exclusiveMinimum": 0})
         self.assertEqual(op.body_schema, {"type": "object"})
 
+    def test_openapi_local_pointer_with_utf8_object_key_and_array_index(self):
+        op, = self.load({
+            "openapi": "3.1.0",
+            "paths": {"/books": {"get": {"parameters": [
+                {"$ref": "#/x-local/caf%C3%A9~1books/0"},
+            ]}}},
+            "x-local": {"café/books": [
+                {"in": "query", "name": "title", "schema": {"type": "string"}},
+            ]},
+        })
+        self.assertEqual(op.parameters[0].name, "title")
+
+    def test_openapi_diagnostic_identifies_the_operation(self):
+        with self.assertRaisesRegex(ValueError, "POST /pets: Only application/json"):
+            self.load({"openapi": "3.1.0", "paths": {"/pets": {"post": {
+                "requestBody": {"content": {"text/plain": {"schema": {"type": "string"}}}},
+            }}}})
+
+    def test_bad_yaml_error_has_location_without_document_excerpt(self):
+        with self.assertRaisesRegex(ValueError, "Invalid YAML at line") as caught:
+            self.load("openapi: 3.1.0\nprivate-marker: [oops\n", ".yaml")
+        self.assertNotIn("private-marker", str(caught.exception))
+
     def test_reject_external_reference(self):
         with self.assertRaisesRegex(ValueError, "external"):
             self.load({"openapi": "3.0.3", "paths": {"/pet": {"$ref": "https://example.org/openapi.json"}}})

@@ -103,37 +103,47 @@ def operations(root: dict[str, Any], *, swagger: bool) -> list[Operation]:
                 if method == "trace":
                     raise ValueError("TRACE operations are not supported")
                 continue
-            op = resolver.object(raw_op)
-            combined = common_parameters | groups(op.get("parameters", []), resolver)
-            body_schema: dict[str, Any] | None = None
-            body_required = False
-            if swagger:
-                payload = [p for (location, _), p in combined.items() if location == "body"]
-                if len(payload) > 1:
-                    raise ValueError("Swagger operation has more than one body")
-                if payload:
-                    if "application/json" not in sequence(
-                        op.get("consumes", root.get("consumes", [])), "Swagger consumes",
-                    ):
-                        raise ValueError("Swagger body must declare application/json")
-                    body_schema = resolver.schema(payload[0].get("schema"))
-                    body_required = boolean(payload[0].get("required", False), "Body required")
-            elif "requestBody" in op:
-                body_schema, body_required = json_body_v3(op["requestBody"], resolver)
-            parameters = tuple(parameter(p, resolver, swagger) for (location, _), p in combined.items()
-                               if not (location == "body" and swagger))
-            base = root.get("basePath", "") if swagger else ""
-            base = safe_path(base).rstrip("/") if base else ""
-            actual_path = safe_path(base + path)
-            represented = {p.name for p in parameters if p.location == "path"}
-            if represented != set(PATH_PARAM.findall(actual_path)):
-                raise ValueError(f"Path parameter mismatch for {actual_path!r}")
-            name = operation_name(op["operationId"]) if "operationId" in op else slug(method + "_" + path)
-            out.append(Operation(
-                name=name, description=description(op), method=verb(method), path=actual_path,
-                parameters=parameters, body_schema=body_schema, body_required=body_required,
-            ))
+            try:
+                out.append(operation(path, method, raw_op, common_parameters, root, resolver, swagger=swagger))
+            except ValueError as exc:
+                raise ValueError(f"{method.upper()} {path}: {exc}") from None
     return out
+
+
+def operation(
+    path: str, method: str, raw_op: Any, common_parameters: dict[tuple[str, str], dict[str, Any]],
+    root: dict[str, Any], resolver: SchemaResolver, *, swagger: bool,
+) -> Operation:
+    op = resolver.object(raw_op)
+    combined = common_parameters | groups(op.get("parameters", []), resolver)
+    body_schema: dict[str, Any] | None = None
+    body_required = False
+    if swagger:
+        payload = [p for (location, _), p in combined.items() if location == "body"]
+        if len(payload) > 1:
+            raise ValueError("Swagger operation has more than one body")
+        if payload:
+            if "application/json" not in sequence(
+                op.get("consumes", root.get("consumes", [])), "Swagger consumes",
+            ):
+                raise ValueError("Swagger body must declare application/json")
+            body_schema = resolver.schema(payload[0].get("schema"))
+            body_required = boolean(payload[0].get("required", False), "Body required")
+    elif "requestBody" in op:
+        body_schema, body_required = json_body_v3(op["requestBody"], resolver)
+    parameters = tuple(parameter(p, resolver, swagger) for (location, _), p in combined.items()
+                       if not (location == "body" and swagger))
+    base = root.get("basePath", "") if swagger else ""
+    base = safe_path(base).rstrip("/") if base else ""
+    actual_path = safe_path(base + path)
+    represented = {p.name for p in parameters if p.location == "path"}
+    if represented != set(PATH_PARAM.findall(actual_path)):
+        raise ValueError(f"Path parameter mismatch for {actual_path!r}")
+    name = operation_name(op["operationId"]) if "operationId" in op else slug(method + "_" + path)
+    return Operation(
+        name=name, description=description(op), method=verb(method), path=actual_path,
+        parameters=parameters, body_schema=body_schema, body_required=body_required,
+    )
 
 
 def rest_manifest(root: dict[str, Any]) -> list[Operation]:

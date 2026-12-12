@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -109,8 +110,12 @@ def document(text: str, yaml_allowed: bool) -> dict[str, Any]:
                 pending.extend((child, depth + 1) for child in item)
         json.dumps(parsed, allow_nan=False)
         return mapping(parsed, "Document")
-    except (yaml.YAMLError, RecursionError, TypeError) as exc:
-        raise ValueError(f"Invalid or excessively nested document: {exc}") from exc
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+        raise ValueError(f"Invalid YAML{where}") from None
+    except (RecursionError, TypeError):
+        raise ValueError("Invalid or excessively nested document") from None
 
 
 def operation_name(value: Any) -> str:
@@ -157,12 +162,23 @@ class SchemaResolver:
                 or ref in chain or len(chain) >= 40):
             raise ValueError(f"Unsupported, external or circular reference: {ref!r}")
         target: Any = self.root
-        for token in ref[2:].split("/"):
+        fragment = ref[1:]
+        if re.search(r"%(?![0-9A-Fa-f]{2})", fragment):
+            raise ValueError("Malformed percent escape in local reference")
+        try:
+            pointer = unquote(fragment, errors="strict")
+        except UnicodeDecodeError:
+            raise ValueError("Local reference is not valid UTF-8") from None
+        for token in pointer[1:].split("/"):
+            if re.search(r"~(?![01])", token):
+                raise ValueError("Malformed JSON pointer escape in local reference")
             key = token.replace("~1", "/").replace("~0", "~")
-            target_map = mapping(target, "$ref target")
-            if key not in target_map:
+            if isinstance(target, dict) and key in target:
+                target = target[key]
+            elif isinstance(target, list) and re.fullmatch(r"0|[1-9][0-9]{0,5}", key) and int(key) < len(target):
+                target = target[int(key)]
+            else:
                 raise ValueError(f"Unknown local reference: {ref!r}")
-            target = target_map[key]
         return self.object(target, chain + (ref,))
 
     def schema(self, value: Any) -> dict[str, Any]:

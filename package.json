@@ -8,7 +8,7 @@
     "url": "git+https://github.com/rriyansh/mcp-api-bridge.git"
   },
   "bin": { "mcp-api-bridge": "./bin/mcp-api-bridge.cjs" },
-  "files": ["bin/", "mcp_api_bridge/", "pyproject.toml"],
+  "files": ["bin/", "mcp_api_bridge/**/*.py", "pyproject.toml"],
   "engines": { "node": ">=20" },
   "publishConfig": { "access": "public" }
 }

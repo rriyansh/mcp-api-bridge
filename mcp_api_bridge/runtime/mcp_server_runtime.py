@@ -1,9 +1,9 @@
 """Local MCP stdio transport."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-import anyio
 from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
@@ -28,7 +28,7 @@ def build_server(gateway: Gateway, operations: dict[str, Operation]) -> Server:
         operation = operations.get(name)
         if operation is None:
             raise BridgeError("Unknown or disabled tool")
-        result = await anyio.to_thread.run_sync(gateway.call, operation, arguments)
+        result = await asyncio.to_thread(gateway.call, operation, arguments)
         return [types.TextContent(type="text", text=result)]
 
     return server

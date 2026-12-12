@@ -68,6 +68,10 @@ For a host-launched Docker MCP server, keep stdin open with `-i`, omit `-t`, and
 | Raw REST | [rest.json](examples/rest.json) | Explicit version-1 operations, methods, paths and schemas. An arbitrary URL does not describe its own operations. |
 | GraphQL SDL | [schema.graphql](examples/schema.graphql) | Query root fields, standard scalar/enum/list arguments, fixed result selection. No endpoint introspection or arbitrary query input. |
 
+**HTTP headers and authentication.** OpenAPI 3.x parameter definitions for `Accept`, `Content-Type` and `Authorization` are ignored (the bridge owns those headers). Restricted headers such as `Host`, `Cookie` and `X-API-Key` cannot be tool arguments. For a backend that accepts a bearer token, use `serve --bearer-env BACKEND_TOKEN` with HTTPS and set the variable outside the MCP tool inputs. Other backend authentication schemes are not automatically configured.
+
+**Postman imports.** A saved URL's structured query list is authoritative, including disabled items and explicitly empty lists. If the list is missing, the compiler reads the names from the raw URL's query string. The saved values are never defaults for the tool call. For a typed JSON body contract rather than an untyped Postman example, use OpenAPI or an explicit REST manifest.
+
 For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add `--graphql-path /api/graphql` to point at a different path when serving. The bridge generates read-only GraphQL queries and supplies tool inputs as variables. Mutations and subscriptions are not exposed.
 
 ## Architecture

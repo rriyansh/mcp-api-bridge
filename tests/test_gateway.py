@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
 
 from mcp_api_bridge.ir import BridgeError, Operation, Parameter, validate_operations
+from mcp_api_bridge.parsers import load_operations
 from mcp_api_bridge.runtime.api_gateway_runtime import Gateway
 from mcp_api_bridge.runtime.mcp_server_runtime import build_server
 
@@ -36,7 +40,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        self.reply({"data": data})
+        if self.path.startswith("/items/"):
+            self.reply({"path": self.path, "data": data, "request_id": self.headers.get("X-Request-ID")})
+        else:
+            self.reply({"data": data})
+
+    def do_PUT(self) -> None:
+        self.do_POST()
 
     def reply(self, value: dict) -> None:
         self.send_response(200)
@@ -77,6 +87,57 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(json.loads(Gateway(self.url, allow_write=True).call(
             WRITE, {"body": {"title": "One"}},
         )), {"data": {"title": "One"}})
+
+    def test_postman_query_and_body_reach_the_loopback_backend(self) -> None:
+        operation = self._compile({
+            "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+            "item": [{"name": "update", "request": {
+                "method": "PUT",
+                "url": {"path": ["items", ":id"], "raw": "https://example.invalid/items/:id?search=sample"},
+                "header": [{"key": "X-Request-ID", "value": "example"}],
+                "body": {"mode": "raw", "raw": '{"title":"sample"}', "options": {"raw": {"language": "json"}}},
+            }}],
+        })
+        result = Gateway(self.url, allow_write=True).call(operation, {
+            "path": {"id": "demo"}, "query": {"search": "a & b"},
+            "body": {"title": "Local"}, "headers": {"X-Request-ID": "test-id"},
+        })
+        self.assertEqual(json.loads(result), {
+            "path": "/items/demo?search=a+%26+b", "data": {"title": "Local"}, "request_id": "test-id",
+        })
+
+    def test_rest_manifest_preserves_typed_query_and_body(self) -> None:
+        operation = self._compile({"version": 1, "operations": [{
+            "name": "update", "method": "PUT", "path": "/items/demo",
+            "parameters": [{"in": "query", "name": "draft", "schema": {"type": "boolean"}, "required": True}],
+            "body": {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]},
+            "bodyRequired": True,
+        }]})
+        gateway = Gateway(self.url, allow_write=True)
+        self.assertEqual(json.loads(gateway.call(operation, {"query": {"draft": False}, "body": {"count": 2}})), {
+            "path": "/items/demo?draft=false", "data": {"count": 2}, "request_id": None,
+        })
+        with self.assertRaisesRegex(BridgeError, "input schema"):
+            gateway.call(operation, {"query": {"draft": "false"}, "body": {"count": 2}})
+
+    def test_credentials_are_not_accepted_as_tool_inputs(self) -> None:
+        for name in ("Authorization", "X-API-Key", "Cookie"):
+            with self.subTest(name=name), self.assertRaisesRegex(BridgeError, "Restricted header"):
+                operation = Operation("read", "", "GET", "/items", (Parameter(name, "header", STRING),))
+                Gateway(self.url).call(operation, {"headers": {name: "example"}})
+
+    def test_configured_bearer_needs_https_without_echoing_the_token(self) -> None:
+        with patch.dict("os.environ", {"BRIDGE_TEST_TOKEN": "synthetic-bearer-token"}):
+            with self.assertRaisesRegex(BridgeError, "needs HTTPS") as caught:
+                Gateway(self.url, bearer_env="BRIDGE_TEST_TOKEN")
+            self.assertNotIn("synthetic-bearer-token", str(caught.exception))
+
+    def _compile(self, document: dict) -> Operation:
+        with tempfile.TemporaryDirectory() as directory:
+            spec = Path(directory) / "source.json"
+            spec.write_text(json.dumps(document), encoding="utf-8")
+            operation, = validate_operations(load_operations(spec)).values()
+        return operation
 
     def test_does_not_follow_redirects(self) -> None:
         with self.assertRaisesRegex(BridgeError, "302"):

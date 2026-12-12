@@ -18,7 +18,7 @@ BLOCKED_HEADERS = frozenset({
     "accept", "accept-encoding", "authorization", "connection", "content-encoding",
     "content-length", "content-type", "cookie", "expect", "forwarded", "host",
     "keep-alive", "origin", "proxy-authorization", "proxy-connection", "referer",
-    "te", "trailer", "transfer-encoding", "upgrade",
+    "te", "trailer", "transfer-encoding", "upgrade", "x-api-key",
 })
 SCHEMA_CHILDREN = {"properties", "patternProperties", "dependentSchemas", "$defs"}
 SCHEMA_SINGLE = {"items", "contains", "not", "if", "then", "else", "propertyNames",
@@ -136,8 +136,13 @@ def validate_operations(operations: list[Operation]) -> dict[str, Operation]:
             if p.location not in GROUPS or not p.name or len(p.name) > 128 or not p.name.isprintable():
                 raise BridgeError(f"{op.name}: invalid parameter")
             key = (p.location, p.name.lower() if p.location == "header" else p.name)
-            if key in seen or (p.location == "header" and not allowed_header(p.name)):
-                raise BridgeError(f"{op.name}: duplicate parameter or restricted header")
+            if key in seen:
+                raise BridgeError(f"{op.name}: duplicate {p.location} parameter {p.name!r}")
+            if p.location == "header" and not allowed_header(p.name):
+                raise BridgeError(
+                    f"{op.name}: header {p.name!r} is reserved or invalid; "
+                    "remove it from tool inputs and configure backend authentication separately"
+                )
             if (p.location == "graphql") != (op.graphql_query is not None):
                 raise BridgeError(f"{op.name}: invalid GraphQL parameter placement")
             seen.add(key)

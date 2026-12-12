@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from graphql import build_schema, parse, validate
+from jsonschema import Draft202012Validator
 
 from mcp_api_bridge.ir import validate_operations
 from mcp_api_bridge.parsers import load_operations
@@ -60,6 +61,58 @@ components:
         self.assertEqual(op.body_schema["properties"]["nickname"]["type"], ["string", "null"])
         self.assertTrue(op.body_required)
         self.assertFalse(op.read_only)
+
+    def test_nested_refs_resolve_without_erasing_required_fields(self):
+        op, = self.load({
+            "openapi": "3.1.0",
+            "paths": {"/books": {"post": {"requestBody": {"$ref": "#/components/requestBodies/Books"}}}},
+            "components": {
+                "requestBodies": {"Books": {"required": True, "content": {
+                    "application/json": {"schema": {"$ref": "#/components/schemas/Shelf"}},
+                }}},
+                "schemas": {
+                    "Shelf": {"type": "object", "properties": {
+                        "books": {"type": "array", "items": {"$ref": "#/components/schemas/Book"}},
+                    }, "required": ["books"]},
+                    "Book": {"allOf": [{"$ref": "#/components/schemas/BookBase"}, {
+                        "type": "object", "properties": {"isbn": {"$ref": "#/components/schemas/ISBN"}},
+                        "required": ["isbn"],
+                    }]},
+                    "BookBase": {"type": "object", "properties": {"title": {"type": "string"}},
+                                 "required": ["title"]},
+                    "ISBN": {"type": "string", "minLength": 10},
+                },
+            },
+        })
+        self.assertNotIn("$ref", json.dumps(op.input_schema()))
+        validator = Draft202012Validator(op.input_schema())
+        self.assertTrue(validator.is_valid({"body": {"books": [{"title": "Test", "isbn": "1234567890"}]}}))
+        self.assertFalse(validator.is_valid({"body": {"books": [{"title": "Test"}]}}))
+        self.assertFalse(validator.is_valid({"body": {"books": [{"isbn": "1234567890"}]}}))
+
+    def test_openapi_ignores_protocol_owned_headers_at_both_levels(self):
+        for version in ("3.0.3", "3.1.0"):
+            with self.subTest(version=version):
+                op, = self.load({
+                    "openapi": version,
+                    "paths": {"/books": {
+                        "parameters": [{"in": "header", "name": "AUTHORIZATION", "required": True}],
+                        "get": {"parameters": [
+                            {"in": "header", "name": "accept"},
+                            {"in": "header", "name": "Content-Type"},
+                            {"in": "header", "name": "X-Request-ID", "schema": {"type": "string"}},
+                        ]},
+                    }},
+                })
+                self.assertEqual([(p.location, p.name) for p in op.parameters], [("header", "X-Request-ID")])
+
+    def test_rest_manifest_cannot_offer_a_credential_as_an_input(self):
+        for name in ("Authorization", "X-Api-Key", "Cookie"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "configure backend authentication"):
+                self.load({"version": 1, "operations": [{
+                    "name": "find", "method": "get", "path": "/items",
+                    "parameters": [{"name": name, "in": "header", "schema": {"type": "string"}}],
+                }]})
 
     def test_swagger_2(self):
         op, = self.load({
@@ -160,6 +213,49 @@ components:
                          [("path", "id"), ("query", "depth"), ("header", "X-Trace")])
         self.assertEqual(op.body_schema, {})
         self.assertNotIn("secret", repr(op))
+
+    def test_postman_uses_raw_query_only_when_structured_query_is_absent(self):
+        for explicit, expected in (
+            ({}, ["page", "search"]),
+            ({"query": [{"key": "disabledKey", "disabled": True}, {"key": "page"}]}, ["page"]),
+            ({"query": []}, []),
+        ):
+            with self.subTest(explicit=explicit):
+                op, = self.load({
+                    "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+                    "item": [{"name": "find", "request": {
+                        "method": "GET",
+                        "url": {"path": ["v1", "items"], "raw": "https://example.invalid/ignored?page=1&search=",
+                                **explicit},
+                    }}],
+                })
+                self.assertEqual(op.path, "/v1/items")
+                self.assertEqual([p.name for p in op.parameters if p.location == "query"], expected)
+                self.assertNotIn("example.invalid", repr(op))
+
+    def test_postman_structured_query_controls_a_raw_only_path(self):
+        op, = self.load({
+            "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+            "item": [{"name": "find", "request": {
+                "method": "GET", "url": {
+                    "raw": "{{baseUrl}}/items/:id?disabledKey=example",
+                    "query": [{"key": "disabledKey", "disabled": True}],
+                },
+            }}],
+        })
+        self.assertEqual(op.path, "/items/{id}")
+        self.assertEqual([(p.location, p.name) for p in op.parameters], [("path", "id")])
+
+    def test_postman_ignores_disabled_content_type(self):
+        with self.assertRaisesRegex(ValueError, "Only raw JSON"):
+            self.load({
+                "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+                "item": [{"name": "create", "request": {
+                    "method": "POST", "url": "/items",
+                    "header": [{"key": "Content-Type", "value": "application/json", "disabled": True}],
+                    "body": {"mode": "raw", "raw": "{}"},
+                }}],
+            })
 
     def test_graphql(self):
         sdl = """

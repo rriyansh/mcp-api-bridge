@@ -19,6 +19,8 @@ from ._common import (
 )
 
 SCALARS = {"string", "integer", "number", "boolean"}
+# OpenAPI 3.x Parameter Object reserves these names case-insensitively.
+OPENAPI_OWNED_HEADERS = {"accept", "content-type", "authorization"}
 
 
 def description(obj: dict[str, Any]) -> str:
@@ -55,13 +57,17 @@ def parameter(
     return Parameter(name=name, location=location, schema=schema, required=required)
 
 
-def groups(values: Any, resolver: SchemaResolver) -> dict[tuple[str, str], dict[str, Any]]:
+def groups(
+    values: Any, resolver: SchemaResolver, *, openapi: bool = False,
+) -> dict[tuple[str, str], dict[str, Any]]:
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for value in sequence(values, "Parameters"):
         p = resolver.object(value)
         location = string(p.get("in"), "Parameter location")
         name = string(p.get("name"), "Parameter name")
         key = location, name.lower() if location == "header" else name
+        if openapi and location == "header" and key[1] in OPENAPI_OWNED_HEADERS:
+            continue
         if key in out:
             raise ValueError(f"Duplicate parameter: {key!r}")
         out[key] = p
@@ -97,7 +103,7 @@ def operations(root: dict[str, Any], *, swagger: bool) -> list[Operation]:
             continue
         safe_path(path)
         common = resolver.object(raw_path)
-        common_parameters = groups(common.get("parameters", []), resolver)
+        common_parameters = groups(common.get("parameters", []), resolver, openapi=not swagger)
         for method, raw_op in common.items():
             if method not in METHODS:
                 if method == "trace":
@@ -115,7 +121,7 @@ def operation(
     root: dict[str, Any], resolver: SchemaResolver, *, swagger: bool,
 ) -> Operation:
     op = resolver.object(raw_op)
-    combined = common_parameters | groups(op.get("parameters", []), resolver)
+    combined = common_parameters | groups(op.get("parameters", []), resolver, openapi=not swagger)
     body_schema: dict[str, Any] | None = None
     body_required = False
     if swagger:

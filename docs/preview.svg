@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+  <title id="title">MCP API Bridge, a deterministic API-to-MCP generator</title>
+  <desc id="description">A black-and-white product illustration showing the inspect and serve command syntax for a local OpenAPI document. No LLM service account is required.</desc>
+  <path fill="#000000" d="M0 0h1200v630H0z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="2" d="M24 24h1152v582H24zM24 75h1152M24 555h1152M438 75v480"/>
+  <g fill="#FFFFFF" font-family="Inter, 'IBM Plex Sans', Arial, sans-serif">
+    <text x="46" y="57" font-size="16" font-weight="700" letter-spacing="4">DEVELOPER TOOLING / 001</text>
+    <text x="1152" y="57" text-anchor="end" font-size="16" font-weight="700" letter-spacing="4">API FORMATS → MCP</text>
+    <g font-size="58" font-weight="700" letter-spacing="-3">
+      <text x="44" y="191">MCP API</text>
+      <text x="44" y="255">Bridge</text>
+    </g>
+    <g font-size="23">
+      <text x="47" y="321">Turn local API definitions</text>
+      <text x="47" y="354">into MCP tools.</text>
+      <text x="47" y="421">No model. No service key.</text>
+      <text x="47" y="452">Explicit upstream controls.</text>
+    </g>
+    <path fill="#FFFFFF" d="M464 145h687v309H464z"/>
+    <path fill="none" stroke="#000000" stroke-width="2" d="M464 193h687M464 307h687"/>
+    <g fill="#000000" font-family="'JetBrains Mono', 'IBM Plex Mono', monospace">
+      <text x="486" y="176" font-size="15" font-weight="700" letter-spacing="2">COMMAND SYNTAX</text>
+      <text x="486" y="226" font-size="15" font-weight="700" letter-spacing="1">01 / INSPECT A SPEC</text>
+      <text x="486" y="269" font-size="22">$ mcp-api-bridge inspect openapi.yaml</text>
+      <text x="486" y="340" font-size="15" font-weight="700" letter-spacing="1">02 / START MCP STDIO</text>
+      <text x="486" y="381" font-size="22">$ mcp-api-bridge serve openapi.yaml &#92;</text>
+      <text x="505" y="414" font-size="22">--base-url https://api.example.com</text>
+    </g>
+    <text x="47" y="588" font-size="15" font-weight="700" letter-spacing="2">OPENAPI / SWAGGER / POSTMAN / REST / GRAPHQL</text>
+    <text x="1152" y="588" text-anchor="end" font-size="15" font-weight="700" letter-spacing="2">PYTHON CLI + MCP STDIO</text>
+  </g>
+</svg>

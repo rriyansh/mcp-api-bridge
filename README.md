@@ -98,6 +98,17 @@ For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add `--grap
 
 Input files are limited to 2 MiB and 512 operations. Local references may use [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) fragment escapes and array indexes. For an invalid operation, start with the method and path shown in the diagnostic; YAML syntax errors include line and column without echoing the source line. HTTP arguments and responses are capped at 1 MiB. Redirects, environment proxies, compressed/binary responses, network references, cyclic schema references, regex constraints, multipart/cookie input and complex REST parameter serialization are not supported. Use local trusted definitions and a least-privilege backend account. Treat upstream results as untrusted data. This is a local stdio tool, not a hosted gateway or an authorization boundary. The bridge does not guarantee that an upstream GET endpoint is side-effect-free.
 
+## Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| The client lists no tools | Run `inspect` against the same absolute definition path and compare its output to the host configuration. The default server does not advertise write operations. |
+| A tool appears, but calls fail | Check the backend URL from the environment running the bridge. For the local demo, start the example server separately. |
+| The npm command cannot start | Confirm Node.js 20+, Git, Python 3.11+, and `uvx` are available in the shell that runs it. Try the Python quickstart to isolate launcher issues. |
+| The host disconnects | For a containerized stdio server, keep stdin open with `-i` and do not allocate a TTY. Check the host's process log rather than sending diagnostic text to stdio. |
+
+The [CI workflow](.github/workflows/ci.yml) tests Python on Linux, macOS, and Windows and checks the installed wheel, npm launcher, and Docker entry point separately.
+
 ## Reproducible benchmark and validation
 
 A synthetic OpenAPI JSON file with **250 operations / 43,865 bytes** took **407 ms median** (373–683 ms, seven timed runs after warm-up) to parse and validate on Linux x86-64, Python 3.12.16. This is in-process compilation, not wall-clock install, CLI startup or API latency.

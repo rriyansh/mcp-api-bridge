@@ -1,0 +1,14 @@
+{
+  "name": "mcp-api-bridge",
+  "version": "0.1.0",
+  "description": "Run the Python MCP API Bridge from npm exec with uv.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rriyansh/mcp-api-bridge.git"
+  },
+  "bin": { "mcp-api-bridge": "./bin/mcp-api-bridge.cjs" },
+  "files": ["bin/", "mcp_api_bridge/", "pyproject.toml"],
+  "engines": { "node": ">=20" },
+  "publishConfig": { "access": "public" }
+}

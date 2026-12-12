@@ -1,0 +1,8 @@
+**
+!pyproject.toml
+!README.md
+!LICENSE
+!mcp_api_bridge/
+!mcp_api_bridge/**
+mcp_api_bridge/**/__pycache__/
+mcp_api_bridge/**/*.pyc

@@ -233,6 +233,19 @@ components:
                 self.assertEqual([p.name for p in op.parameters if p.location == "query"], expected)
                 self.assertNotIn("example.invalid", repr(op))
 
+    def test_postman_structured_query_controls_a_raw_only_path(self):
+        op, = self.load({
+            "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+            "item": [{"name": "find", "request": {
+                "method": "GET", "url": {
+                    "raw": "{{baseUrl}}/items/:id?disabledKey=example",
+                    "query": [{"key": "disabledKey", "disabled": True}],
+                },
+            }}],
+        })
+        self.assertEqual(op.path, "/items/{id}")
+        self.assertEqual([(p.location, p.name) for p in op.parameters], [("path", "id")])
+
     def test_postman_ignores_disabled_content_type(self):
         with self.assertRaisesRegex(ValueError, "Only raw JSON"):
             self.load({

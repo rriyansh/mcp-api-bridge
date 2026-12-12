@@ -33,27 +33,32 @@ def path_variable(segment: str) -> str:
 
 
 def parse_url(value: Any) -> tuple[str, list[str]]:
-    if isinstance(value, dict):
-        if value.get("hash"):
-            raise ValueError("URL fragments are not supported")
-        if "path" not in value:
-            return parse_url(value.get("raw"))
+    if not isinstance(value, dict):
+        raw = split_url(string(value, "Postman URL"))
+        return raw_path(raw.path), query_names(raw.query)
+    if value.get("hash"):
+        raise ValueError("URL fragments are not supported")
+    raw = None
+    if "path" in value:
         parts = sequence(value["path"], "Postman URL path")
         path = "/" + "/".join(path_variable(string(part, "URL segment")) for part in parts)
-        if "query" not in value and "raw" in value:
-            # Prefer explicit fields; the raw URL only fills in an omitted query list.
+    else:
+        raw = split_url(string(value.get("raw"), "Postman raw URL"))
+        path = raw_path(raw.path)
+    if "query" not in value:
+        if raw is None and "raw" in value:
             raw = split_url(string(value["raw"], "Postman raw URL"))
-            return safe_path(path), query_names(raw.query)
-        query: list[str] = []
-        for field in sequence(value.get("query", []), "Postman query"):
-            field = mapping(field, "Postman query item")
-            if field.get("disabled", False) is True:
-                continue
+        return safe_path(path), query_names(raw.query) if raw is not None else []
+    query: list[str] = []
+    for field in sequence(value["query"], "Postman query"):
+        field = mapping(field, "Postman query item")
+        if field.get("disabled", False) is not True:
             query.append(string(field.get("key"), "Postman query key"))
-        return safe_path(path), query
-    parts = split_url(string(value, "Postman URL"))
-    path = "/".join(path_variable(part) for part in (parts.path or "/").split("/"))
-    return safe_path(path), query_names(parts.query)
+    return safe_path(path), query
+
+
+def raw_path(path: str) -> str:
+    return safe_path("/".join(path_variable(part) for part in (path or "/").split("/")))
 
 
 def split_url(url: str) -> SplitResult:

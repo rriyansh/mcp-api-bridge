@@ -23,7 +23,7 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "graphql-core>=3.2.6,<3.3",
+    "graphql-core>=3.2.6,<3.4",
     "jsonschema>=4.23,<5",
     "mcp>=1.29,<2",
     "PyYAML>=6.0.2,<7",

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Expose JSON object tool results as MCP structured content without changing
+  the original text response used by existing clients.
+
 - Compile bounded, non-recursive GraphQL input objects for read queries.
   Preserve nested field requirements and leave omitted defaults to the backend.
 

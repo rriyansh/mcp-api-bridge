@@ -7,6 +7,7 @@ import math
 import os
 import re
 import ssl
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -16,6 +17,34 @@ from jsonschema.exceptions import ValidationError
 from ..ir import PLACEHOLDER, BridgeError, Operation, allowed_header, check_path
 
 MAX_BYTES = 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class GatewayResult:
+    text: str
+    json_object: dict[str, Any] | None = None
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("Duplicate JSON object key")
+    return value
+
+
+def _as_structured_object(text: str, media_type: str) -> dict[str, Any] | None:
+    if not media_type.endswith(("/json", "+json")):
+        return None
+    try:
+        value = json.loads(text, object_pairs_hook=_unique_object)
+        if not isinstance(value, dict):
+            return None
+        # Non-finite numbers and unpaired surrogates cannot be forwarded as
+        # structured JSON on MCP stdio, even if Python accepted the input.
+        json.dumps(value, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError):
+        return None
+    return value
 
 
 def _scalar(value: Any) -> str:
@@ -76,6 +105,9 @@ class Gateway:
             self._bearer = token
 
     def call(self, op: Operation, arguments: dict[str, Any]) -> str:
+        return self.call_result(op, arguments).text
+
+    def call_result(self, op: Operation, arguments: dict[str, Any]) -> GatewayResult:
         if not self.allow_write and not op.read_only:
             raise BridgeError("This operation is disabled unless writes are explicitly enabled")
         _json_bytes(arguments)
@@ -147,4 +179,4 @@ class Gateway:
                 raise BridgeError("Backend did not return valid GraphQL JSON") from None
             if not isinstance(payload, dict) or payload.get("errors") or "data" not in payload:
                 raise BridgeError("GraphQL backend returned errors or no data")
-        return text
+        return GatewayResult(text, _as_structured_object(text, media_type))

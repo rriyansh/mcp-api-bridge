@@ -136,6 +136,32 @@ class StdioTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("No tools enabled; write methods require --allow-write", result.stderr)
 
+    def test_mcp_results_preserve_exact_text_and_offer_json_objects(self) -> None:
+        test_gateway.GatewayTest.setUpClass()
+        self.addCleanup(test_gateway.GatewayTest.tearDownClass)
+        asyncio.run(asyncio.wait_for(self._exercise_result_types(), 30))
+
+    async def _exercise_result_types(self) -> None:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "mcp_api_bridge", "serve", str(SPEC), "--base-url", test_gateway.GatewayTest.url],
+        )
+        expected = {
+            "/books/json-object": {"title": "Books", "items": [2, None]},
+            "/books/json-empty-object": {},
+        }
+        async with (
+            stdio_client(params) as (reader, writer),
+            ClientSession(reader, writer) as session,
+        ):
+            await session.initialize()
+            for path, (_, raw) in test_gateway.RAW_RESPONSES.items():
+                with self.subTest(path=path):
+                    response = await session.call_tool("get_book", {"path": {"book": path.rsplit("/", 1)[1]}})
+                    self.assertFalse(response.isError)
+                    self.assertEqual(response.content[0].text, raw)
+                    self.assertEqual(response.structuredContent, expected.get(path))
+
     async def _exercise(self) -> None:
         params = StdioServerParameters(
             command=sys.executable,

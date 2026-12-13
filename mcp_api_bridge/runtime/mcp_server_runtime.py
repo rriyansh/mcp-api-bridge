@@ -24,12 +24,17 @@ def build_server(gateway: Gateway, operations: dict[str, Operation]) -> Server:
         ]
 
     @server.call_tool(validate_input=False)
-    async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextContent]:
+    async def call_tool(
+        name: str, arguments: dict[str, Any],
+    ) -> list[types.TextContent] | tuple[list[types.TextContent], dict[str, Any]]:
         operation = operations.get(name)
         if operation is None:
             raise BridgeError("Unknown or disabled tool")
-        result = await asyncio.to_thread(gateway.call, operation, arguments)
-        return [types.TextContent(type="text", text=result)]
+        result = await asyncio.to_thread(gateway.call_result, operation, arguments)
+        content = [types.TextContent(type="text", text=result.text)]
+        if result.json_object is not None:
+            return content, result.json_object
+        return content
 
     return server
 

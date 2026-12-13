@@ -23,8 +23,28 @@ WRITE = Operation("edit_book", "Create a book", "POST", "/write", body_schema={"
                   body_required=True)
 
 
+RAW_RESPONSES = {
+    "/books/json-object": ("application/vnd.bridge+json", ' { "title": "Books", "items": [2, null] }\n'),
+    "/books/json-empty-object": ("application/json", "{}"),
+    "/books/json-array": ("application/json", "[1, 2]"),
+    "/books/json-scalar": ("application/json", "42"),
+    "/books/json-nonfinite": ("application/json", '{"number": 1e999}'),
+    "/books/json-duplicate": ("application/json", '{"entry": {"id": 1, "id": 2}}'),
+    "/books/json-surrogate": ("application/json", r'{"s": "\ud800"}'),
+    "/books/json-malformed": ("application/json", '{"title":'),
+    "/books/plain-object": ("text/plain", '{"title": "Books"}'),
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if self.path in RAW_RESPONSES:
+            content_type, text = RAW_RESPONSES[self.path]
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.end_headers()
+            self.wfile.write(text.encode("utf-8"))
+            return
         if self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/should-not-be-followed")

@@ -140,7 +140,12 @@ when inspecting and serving.
 1. Read a local definition, select its adapter and normalize operations in stable name order.
 2. Validate tool names, paths and the resulting JSON Schemas. `inspect` emits the catalog and exits.
 3. With `serve`, the MCP host lists tools and sends JSON arguments over stdio. Arguments are grouped as `path`, `query`, `headers`, `body` or GraphQL `variables`.
-4. Validate arguments before issuing an HTTP request to the operator's backend. Return bounded UTF-8 text or JSON to the host.
+4. Validate arguments before issuing an HTTP request to the operator's backend.
+   Return the original bounded UTF-8 response text. For JSON object responses
+   with a JSON content type, also populate MCP `structuredContent` so clients
+   can consume fields without parsing a text block. JSON arrays, scalars,
+   malformed or ambiguous JSON, and plain-text responses remain text-only.
+   The bridge does not infer or advertise an output schema.
 
 ### Flags and operational limits
 

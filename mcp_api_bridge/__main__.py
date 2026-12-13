@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import json
 import os
+import stat
 import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -23,11 +25,26 @@ def _version() -> str:
         return "development checkout"
 
 
+def _closed_stdout_pipe(exc: OSError) -> bool:
+    if isinstance(exc, BrokenPipeError):
+        return True
+    # On Windows, the CRT can report a closed anonymous pipe as EINVAL.
+    # Do not reinterpret EINVAL on ordinary files, consoles, or unknown fds.
+    if sys.platform != "win32" or exc.errno != errno.EINVAL:
+        return False
+    try:
+        return stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
 def _write_json(value: object) -> None:
     payload = json.dumps(value, indent=2, sort_keys=True, allow_nan=False)
     try:
         print(payload, flush=True)
-    except BrokenPipeError:
+    except OSError as exc:
+        if not _closed_stdout_pipe(exc):
+            raise
         # A pipeline consumer may deliberately stop reading early. Prevent
         # Python from retrying the buffered write when it flushes on exit.
         with open(os.devnull, "wb") as sink:

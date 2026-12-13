@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `mcp-api-bridge demo`, a credential-free walkthrough that calls a
+  packaged OpenAPI example over MCP stdio. Bind the demo's loopback HTTP
+  server without reverse DNS so startup never blocks on the OS resolver.
 - Filter OpenAPI or Swagger inspection by tag, HTTP method and exact path.
   Add reproducible offline catalogs using public Stripe, GitHub and Swagger
   Petstore definitions with explicit optional-input omissions where needed.

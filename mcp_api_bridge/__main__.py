@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mcp-api-bridge", description="Compile local API specs into MCP tools.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("demo", help="Run an actual sample MCP tool call locally, without credentials")
     for name, help_text in (
         ("inspect", "Validate a local spec and print the MCP tool catalog without network access"),
         ("serve", "Serve the tool catalog over MCP stdio"),
@@ -50,6 +51,11 @@ def main(argv: list[str] | None = None) -> int:
                              help="Omit an optional GET/HEAD body; requires one path and method")
     args = parser.parse_args(argv)
     try:
+        if args.command == "demo":
+            from .demo import run_demo
+
+            print(json.dumps(run_demo(), indent=2, sort_keys=True))
+            return 0
         selection = None
         if args.command == "inspect" and any((args.tag, args.method, args.path, args.omit_optional_query,
                                              args.omit_optional_body)):

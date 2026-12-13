@@ -39,3 +39,6 @@ mcp-api-bridge = "mcp_api_bridge.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["mcp_api_bridge*"]
+
+[tool.setuptools.package-data]
+mcp_api_bridge = ["demo_openapi.yaml"]

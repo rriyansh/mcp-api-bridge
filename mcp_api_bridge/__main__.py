@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -20,6 +21,17 @@ def _version() -> str:
         return version("mcp-api-bridge")
     except PackageNotFoundError:
         return "development checkout"
+
+
+def _write_json(value: object) -> None:
+    payload = json.dumps(value, indent=2, sort_keys=True, allow_nan=False)
+    try:
+        print(payload, flush=True)
+    except BrokenPipeError:
+        # A pipeline consumer may deliberately stop reading early. Prevent
+        # Python from retrying the buffered write when it flushes on exit.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -54,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "demo":
             from .demo import run_demo
 
-            print(json.dumps(run_demo(), indent=2, sort_keys=True))
+            _write_json(run_demo())
             return 0
         selection = None
         if args.command == "inspect" and any((args.tag, args.method, args.path, args.omit_optional_query,
@@ -72,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
                  "path": op.path, "read_only": op.read_only, "inputSchema": op.input_schema()}
                 for op in ops.values()
             ]
-            print(json.dumps(catalog, indent=2, sort_keys=True, allow_nan=False))
+            _write_json(catalog)
         else:
             from .runtime.api_gateway_runtime import Gateway
             from .runtime.mcp_server_runtime import serve

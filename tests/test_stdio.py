@@ -99,7 +99,7 @@ class StdioTest(unittest.TestCase):
             # The full, unfiltered source cannot be served as-is.
             unfiltered = subprocess.run(
                 [sys.executable, "-m", "mcp_api_bridge", "inspect", str(spec)],
-                capture_output=True, timeout=15, text=True,
+                check=False, capture_output=True, timeout=15, text=True,
             )
             self.assertEqual(unfiltered.returncode, 2)
             expected = subprocess.run(
@@ -130,7 +130,7 @@ class StdioTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, "-m", "mcp_api_bridge", "serve", str(SPEC),
              "--base-url", "http://127.0.0.1:1", "--method", "post"],
-            capture_output=True, timeout=15, text=True,
+            check=False, capture_output=True, timeout=15, text=True,
         )
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .ir import BridgeError, validate_operations
 from .parsers import load_operations
+from .parsers.openapi_parser import Selection
 
 FORMATS = ("auto", "openapi", "swagger", "postman", "rest", "graphql")
 
@@ -38,9 +39,27 @@ def main(argv: list[str] | None = None) -> int:
             cmd.add_argument("--allow-write", action="store_true")
             cmd.add_argument("--timeout", type=float, default=10.0)
             cmd.add_argument("--bearer-env", metavar="VARIABLE")
+        else:
+            cmd.add_argument("--tag", action="append", help="Match an OpenAPI tag (repeat for alternatives)")
+            cmd.add_argument("--method", type=str.lower, action="append",
+                             choices=("get", "head", "options", "post", "put", "patch", "delete"))
+            cmd.add_argument("--path", action="append", help="Match an exact OpenAPI path template")
+            cmd.add_argument("--omit-optional-query", action="append", metavar="NAME",
+                             help="Omit an optional query input; requires one path and method")
+            cmd.add_argument("--omit-optional-body", action="store_true",
+                             help="Omit an optional GET/HEAD body; requires one path and method")
     args = parser.parse_args(argv)
     try:
-        ops = validate_operations(load_operations(args.spec, args.format, graphql_path=args.graphql_path))
+        selection = None
+        if args.command == "inspect" and any((args.tag, args.method, args.path, args.omit_optional_query,
+                                             args.omit_optional_body)):
+            selection = Selection(
+                frozenset(args.path or ()), frozenset(args.method or ()), frozenset(args.tag or ()),
+                frozenset(args.omit_optional_query or ()), args.omit_optional_body,
+            )
+        ops = validate_operations(load_operations(
+            args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
+        ))
         if args.command == "inspect":
             catalog = [
                 {"name": op.name, "description": op.description, "method": op.method,

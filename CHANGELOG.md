@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (source; not tagged)
 
 - Compile primitive OpenAPI 3 query arrays using standard repeated query
   keys and preserve their item schemas and size limits.

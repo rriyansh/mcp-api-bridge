@@ -20,12 +20,12 @@ def load_operations(
         raise ValueError(f"Unsupported source format: {format}")
     ext = path.suffix.lower()
     if selection and format not in {"auto", "openapi", "swagger"}:
-        raise ValueError("Inspection filters require OpenAPI or Swagger")
+        raise ValueError("Selection filters require OpenAPI or Swagger")
     large_json = selection is not None and ext == ".json"
     text = read(path, max_bytes=16 * 1024 * 1024 if large_json else MAX_BYTES)
     if format == "graphql" or (format == "auto" and ext in {".graphql", ".gql", ".graphqls"}):
         if selection:
-            raise ValueError("Inspection filters require OpenAPI or Swagger")
+            raise ValueError("Selection filters require OpenAPI or Swagger")
         operations = graphql_parser.operations(text, graphql_path)
     else:
         root = document(text, ext in {".yml", ".yaml"}, max_nodes=350_000 if large_json else 100_000)
@@ -42,13 +42,13 @@ def load_operations(
         if format in {"openapi", "swagger"}:
             operations = openapi_parser.operations(root, swagger=format == "swagger", selection=selection)
         elif selection:
-            raise ValueError("Inspection filters require OpenAPI or Swagger")
+            raise ValueError("Selection filters require OpenAPI or Swagger")
         elif format == "postman":
             operations = postman_parser.operations(root)
         else:
             operations = openapi_parser.rest_manifest(root)
     if not operations:
-        raise ValueError("No operations matched inspection filters" if selection else "No supported operations found")
+        raise ValueError("No operations matched selection filters" if selection else "No supported operations found")
     if len(operations) > 512:
         raise ValueError("Source has more than 512 operations")
     names = {operation.name for operation in operations}

@@ -28,7 +28,7 @@ class InspectSelectionTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual([x["name"] for x in json.loads(out)], ["meta_get-zen"])
         self.assertEqual(self.inspect(paths)[0], 2)
-        self.assertIn("No operations matched inspection filters", self.inspect(paths, "--tag", "missing")[2])
+        self.assertIn("No operations matched selection filters", self.inspect(paths, "--tag", "missing")[2])
 
     def test_filtered_json_is_still_bounded(self):
         paths = {"/root": {"get": {}}}

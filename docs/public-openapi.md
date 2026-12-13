@@ -37,5 +37,7 @@ omission requires one path and method and cannot drop required input; body
 omission is for GET/HEAD in OpenAPI 3.x only.
 
 These are selected inspection results, not whole-spec or live API
-compatibility. `serve` does not inherit these flags. For an actual MCP
-round trip without credentials, use the [local fixture](../README.md#quickstart).
+compatibility. Pass the same flags explicitly to `serve` to expose that
+subset at your configured backend. Write tools still require `--allow-write`.
+For an actual MCP round trip without credentials, use the
+[local fixture](../README.md#quickstart).

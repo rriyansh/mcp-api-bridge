@@ -104,7 +104,19 @@ For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add `--grap
 
 Follow the [pinned Stripe, GitHub and Swagger Petstore walkthrough](docs/public-openapi.md)
 to select exact paths, HTTP methods and operation tags and generate a local
-tool catalog without contacting provider APIs.
+tool catalog without contacting provider APIs. Once you have the intended
+catalog, use the same flags with `serve` to expose only that subset instead
+of compiling unrelated operations. Quote path templates when starting
+the server from a shell:
+
+```sh
+mcp-api-bridge inspect examples/openapi.yaml --method get --path '/books/{book}'
+mcp-api-bridge serve examples/openapi.yaml --method get --path '/books/{book}' --base-url http://127.0.0.1:8000
+```
+
+The server still suppresses write tools unless `--allow-write` is explicit.
+Any optional input omissions must be deliberate and use the same flags
+when inspecting and serving.
 
 ## Architecture
 
@@ -123,17 +135,18 @@ tool catalog without contacting provider APIs.
 | `--format auto` | Detect input from its extension and data shape. Explicit values: `openapi`, `swagger`, `postman`, `rest`, `graphql`. |
 | `--base-url URL` | Required for `serve`; one explicit HTTP(S) origin and optional path prefix. Server addresses embedded in specs are not trusted. |
 | `--timeout SECONDS` | Network socket timeout, 10 seconds default, bounded to 0.1–60 seconds. It is not a total wall-clock deadline. |
+| `--path`, `--method`, `--tag` | Select OpenAPI/Swagger operations in `inspect` and `serve`. Repeated values are alternatives within a filter; different filters combine. |
 | `--allow-write` | Explicitly enable REST operations outside GET, HEAD and OPTIONS. Only enable it on an approved API. |
 | `--bearer-env VARIABLE` | Optional existing backend bearer token read from an environment variable; HTTPS required. Not needed for local inspection or unauthenticated APIs. |
 | `--graphql-path PATH` | Fixed GraphQL route, default `/graphql`. |
 
-Input files are normally limited to 2 MiB; filtered OpenAPI or Swagger JSON inspection allows 16 MiB and 350,000 document nodes. The 512-operation cap applies to the selected catalog. Local references may use [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) fragment escapes and array indexes. For an invalid operation, start with the method and path shown in the diagnostic; YAML syntax errors include line and column without echoing the source line. HTTP arguments and responses are capped at 1 MiB. Redirects, environment proxies, compressed/binary responses, network references, cyclic schema references, regex constraints, multipart/cookie input and complex REST parameter serialization are not supported. Use local trusted definitions and a least-privilege backend account. Treat upstream results as untrusted data. This is a local stdio tool, not a hosted gateway or an authorization boundary. The bridge does not guarantee that an upstream GET endpoint is side-effect-free.
+Input files are normally limited to 2 MiB; filtered OpenAPI or Swagger JSON compilation allows 16 MiB and 350,000 document nodes. The 512-operation cap applies to the selected catalog. Local references may use [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) fragment escapes and array indexes. For an invalid operation, start with the method and path shown in the diagnostic; YAML syntax errors include line and column without echoing the source line. HTTP arguments and responses are capped at 1 MiB. Redirects, environment proxies, compressed/binary responses, network references, cyclic schema references, regex constraints, multipart/cookie input and complex REST parameter serialization are not supported. Use local trusted definitions and a least-privilege backend account. Treat upstream results as untrusted data. This is a local stdio tool, not a hosted gateway or an authorization boundary. The bridge does not guarantee that an upstream GET endpoint is side-effect-free.
 
 ## Troubleshooting
 
 | Symptom | First check |
 | --- | --- |
-| The client lists no tools | Run `inspect` against the same absolute definition path and compare its output to the host configuration. The default server does not advertise write operations. |
+| The client lists no tools | Run `inspect` against the same absolute definition path and pass the same selection flags in the host configuration. The default server does not advertise write operations. |
 | A tool appears, but calls fail | Check the backend URL from the environment running the bridge. For the local demo, start the example server separately. |
 | The npm command cannot start | Confirm Node.js 20+, Git, Python 3.11+, and `uvx` are available in the shell that runs it. Try the Python quickstart to isolate launcher issues. |
 | The host disconnects | For a containerized stdio server, keep stdin open with `-i` and do not allocate a TTY. Check the host's process log rather than sending diagnostic text to stdio. |

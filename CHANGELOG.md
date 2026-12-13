@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Serve the same selected OpenAPI/Swagger tools shown by filtered inspection,
+  without enabling write tools by default.
+
 - Add `mcp-api-bridge demo`, a credential-free walkthrough that calls a
   packaged OpenAPI example over MCP stdio. Bind the demo's loopback HTTP
   server without reverse DNS so startup never blocks on the OS resolver.

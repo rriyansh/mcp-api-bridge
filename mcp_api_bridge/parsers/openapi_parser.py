@@ -27,7 +27,7 @@ OPENAPI_OWNED_HEADERS = {"accept", "content-type", "authorization"}
 
 @dataclass(frozen=True)
 class Selection:
-    """Filter a local OpenAPI catalog before compiling the request shapes."""
+    """Select OpenAPI/Swagger operations before compiling the request shapes."""
 
     paths: frozenset[str] = frozenset()
     methods: frozenset[str] = frozenset()
@@ -37,7 +37,7 @@ class Selection:
 
     def __post_init__(self) -> None:
         if not (self.paths or self.methods or self.tags):
-            raise ValueError("Choose a path, method or tag to filter the inspection")
+            raise ValueError("Choose a path, method or tag to select operations")
         if (self.omit_body or self.omit_query) and (len(self.paths) != 1 or len(self.methods) != 1):
             raise ValueError("Omitting optional inputs requires exactly one --path and --method")
         if self.omit_body and not self.methods <= {"get", "head"}:

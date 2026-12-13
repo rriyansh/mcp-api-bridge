@@ -79,6 +79,63 @@ class StdioTest(unittest.TestCase):
         self.addCleanup(test_gateway.GatewayTest.tearDownClass)
         asyncio.run(asyncio.wait_for(self._exercise(), 30))
 
+    def test_serve_uses_the_same_selection_and_keeps_writes_off(self) -> None:
+        test_gateway.GatewayTest.setUpClass()
+        self.addCleanup(test_gateway.GatewayTest.tearDownClass)
+        with tempfile.TemporaryDirectory() as directory:
+            spec = Path(directory) / "selected.json"
+            spec.write_text(json.dumps({"openapi": "3.1.0", "paths": {
+                "/books": {
+                    "get": {"operationId": "get_books", "tags": ["library"], "parameters": [
+                        {"name": "fields", "in": "query", "schema": {"type": "array", "items": {"type": "string"}}},
+                    ]},
+                    "post": {"operationId": "create_book", "tags": ["library"]},
+                },
+                "/unsupported": {"trace": {}},
+                "/other": {"get": {"operationId": "get_other", "tags": ["library"]}},
+            }}), encoding="utf-8")
+            flags = ["--path", "/books", "--method", "get", "--tag", "library",
+                     "--omit-optional-query", "fields"]
+            # The full, unfiltered source cannot be served as-is.
+            unfiltered = subprocess.run(
+                [sys.executable, "-m", "mcp_api_bridge", "inspect", str(spec)],
+                capture_output=True, timeout=15, text=True,
+            )
+            self.assertEqual(unfiltered.returncode, 2)
+            expected = subprocess.run(
+                [sys.executable, "-m", "mcp_api_bridge", "inspect", str(spec), *flags],
+                check=True, capture_output=True, timeout=15, text=True,
+            )
+            asyncio.run(asyncio.wait_for(self._exercise_selected(spec, flags, json.loads(expected.stdout)), 30))
+
+    async def _exercise_selected(self, spec: Path, flags: list[str], expected: list[dict]) -> None:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "mcp_api_bridge", "serve", str(spec), "--base-url", test_gateway.GatewayTest.url, *flags],
+        )
+        async with (
+            stdio_client(params) as (reader, writer),
+            ClientSession(reader, writer) as session,
+        ):
+            await session.initialize()
+            tools = await session.list_tools()
+            self.assertEqual([tool.name for tool in tools.tools], ["get_books"])
+            self.assertEqual(tools.tools[0].inputSchema, expected[0]["inputSchema"])
+            response = await session.call_tool("get_books", {})
+            self.assertFalse(response.isError)
+            self.assertEqual(json.loads(response.content[0].text), {"path": "/books"})
+            self.assertTrue((await session.call_tool("create_book", {})).isError)
+
+    def test_serve_selection_does_not_enable_write_tools(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", "mcp_api_bridge", "serve", str(SPEC),
+             "--base-url", "http://127.0.0.1:1", "--method", "post"],
+            capture_output=True, timeout=15, text=True,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("No tools enabled; write methods require --allow-write", result.stderr)
+
     async def _exercise(self) -> None:
         params = StdioServerParameters(
             command=sys.executable,

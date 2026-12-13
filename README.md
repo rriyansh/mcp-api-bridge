@@ -6,7 +6,17 @@ Convert OpenAPI, Swagger, Postman, REST and GraphQL definitions into callable **
 
 The bridge has two jobs: `inspect` turns a local definition into a reviewable tool catalog, and `serve` exposes the catalog to an MCP client over stdio. Tool names and JSON Schemas come from code, not from a model. Only an actual tool call contacts the single backend configured by the operator. An upstream API can still require its own credentials or charge for use.
 
-## Quickstart
+## Try it with one command
+
+With [uv installed](https://docs.astral.sh/uv/getting-started/installation/), run:
+
+```sh
+uvx --from 'git+https://github.com/rriyansh/mcp-api-bridge.git' mcp-api-bridge demo
+```
+
+Already installed from this branch? Run `mcp-api-bridge demo`. The command boots a temporary backend bound to loopback, sends an actual MCP stdio request to `get_book`, prints the JSON result containing `The Local Library`, then stops both processes. No account, model key, manual server, or MCP client setup is needed. The initial uv install downloads dependencies; the demo itself uses only the loopback connection. The current `v0.1.1` tag predates this command.
+
+## Use your own specification
 
 With Python 3.11+, Git and a virtual environment:
 

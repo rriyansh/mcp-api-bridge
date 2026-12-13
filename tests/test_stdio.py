@@ -54,11 +54,20 @@ class StdioTest(unittest.TestCase):
 
     def test_packaged_demo_uses_no_credentials_or_checkout_paths(self) -> None:
         env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "WINDIR") if key in os.environ}
+        command = [sys.executable, "-m", "mcp_api_bridge", "demo"]
+        if sys.platform == "darwin":
+            # Capture an actionable stack dump before the outer CI guard can
+            # kill a stalled process. Run the same module entry point.
+            command = [
+                sys.executable, "-c",
+                "import faulthandler, runpy; faulthandler.dump_traceback_later(12); "
+                "runpy.run_module('mcp_api_bridge', run_name='__main__', alter_sys=True)",
+                "demo",
+            ]
         with tempfile.TemporaryDirectory() as cwd:
             try:
                 result = subprocess.run(
-                    [sys.executable, "-m", "mcp_api_bridge", "demo"],
-                    check=False, env=env, cwd=cwd, capture_output=True, timeout=25, text=True,
+                    command, check=False, env=env, cwd=cwd, capture_output=True, timeout=25, text=True,
                 )
             except subprocess.TimeoutExpired as exc:
                 self.fail(f"Demo process failed to exit: stdout={exc.stdout!r}, stderr={exc.stderr!r}")

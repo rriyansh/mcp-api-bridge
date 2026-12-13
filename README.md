@@ -85,6 +85,12 @@ For a host-launched Docker MCP server, keep stdin open with `-i`, omit `-t`, and
 
 For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add `--graphql-path /api/graphql` to point at a different path when serving. The bridge generates read-only GraphQL queries and supplies tool inputs as variables. Mutations and subscriptions are not exposed.
 
+## Inspect real public OpenAPI specs offline
+
+Follow the [pinned Stripe, GitHub and Swagger Petstore walkthrough](docs/public-openapi.md)
+to select exact paths, HTTP methods and operation tags and generate a local
+tool catalog without contacting provider APIs.
+
 ## Architecture
 
 ![Monochrome architecture diagram: local definitions become validated tools, then stdio calls reach a configured backend](docs/architecture.svg)
@@ -106,7 +112,7 @@ For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add `--grap
 | `--bearer-env VARIABLE` | Optional existing backend bearer token read from an environment variable; HTTPS required. Not needed for local inspection or unauthenticated APIs. |
 | `--graphql-path PATH` | Fixed GraphQL route, default `/graphql`. |
 
-Input files are limited to 2 MiB and 512 operations. Local references may use [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) fragment escapes and array indexes. For an invalid operation, start with the method and path shown in the diagnostic; YAML syntax errors include line and column without echoing the source line. HTTP arguments and responses are capped at 1 MiB. Redirects, environment proxies, compressed/binary responses, network references, cyclic schema references, regex constraints, multipart/cookie input and complex REST parameter serialization are not supported. Use local trusted definitions and a least-privilege backend account. Treat upstream results as untrusted data. This is a local stdio tool, not a hosted gateway or an authorization boundary. The bridge does not guarantee that an upstream GET endpoint is side-effect-free.
+Input files are normally limited to 2 MiB; filtered OpenAPI or Swagger JSON inspection allows 16 MiB and 350,000 document nodes. The 512-operation cap applies to the selected catalog. Local references may use [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) fragment escapes and array indexes. For an invalid operation, start with the method and path shown in the diagnostic; YAML syntax errors include line and column without echoing the source line. HTTP arguments and responses are capped at 1 MiB. Redirects, environment proxies, compressed/binary responses, network references, cyclic schema references, regex constraints, multipart/cookie input and complex REST parameter serialization are not supported. Use local trusted definitions and a least-privilege backend account. Treat upstream results as untrusted data. This is a local stdio tool, not a hosted gateway or an authorization boundary. The bridge does not guarantee that an upstream GET endpoint is side-effect-free.
 
 ## Troubleshooting
 

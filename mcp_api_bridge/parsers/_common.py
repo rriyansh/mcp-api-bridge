@@ -40,13 +40,13 @@ def boolean(value: Any, label: str) -> bool:
     return value
 
 
-def read(path: Path) -> str:
+def read(path: Path, *, max_bytes: int = MAX_BYTES) -> str:
     if not path.is_file():
         raise ValueError(f"Expected a regular local source file: {path}")
     with path.open("rb") as source:
-        raw = source.read(MAX_BYTES + 1)
-    if len(raw) > MAX_BYTES:
-        raise ValueError("Document exceeds 2 MiB")
+        raw = source.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise ValueError(f"Document exceeds {max_bytes // (1024 * 1024)} MiB")
     return raw.decode("utf-8-sig")
 
 
@@ -94,7 +94,7 @@ StrictYAML.yaml_implicit_resolvers = {
 StrictYAML.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF"))
 
 
-def document(text: str, yaml_allowed: bool) -> dict[str, Any]:
+def document(text: str, yaml_allowed: bool, *, max_nodes: int = 100_000) -> dict[str, Any]:
     try:
         parsed = yaml.load(text, Loader=StrictYAML) if yaml_allowed else json_value(text)
         pending = [(parsed, 1)]
@@ -102,7 +102,7 @@ def document(text: str, yaml_allowed: bool) -> dict[str, Any]:
         while pending:
             item, depth = pending.pop()
             count += 1
-            if depth > 70 or count > 100_000:
+            if depth > 70 or count > max_nodes:
                 raise ValueError("Document exceeds its depth or node budget")
             if isinstance(item, dict):
                 pending.extend((child, depth + 1) for child in item.values())

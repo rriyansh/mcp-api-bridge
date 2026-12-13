@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-labelledby="title description">
+  <title id="title">The local inspection pipeline</title>
+  <desc id="description">Pinned public specification files, filter operations, then render a JSON tool catalog without API calls.</desc>
+  <rect width="1200" height="400" fill="#fff"/>
+  <g fill="none" stroke="#000" stroke-width="2">
+    <rect x="20" y="20" width="1160" height="360"/>
+    <path d="M52 146h1095"/>
+    <rect x="52" y="181" width="320" height="146"/><rect x="430" y="181" width="320" height="146"/><rect x="808" y="181" width="339" height="146"/>
+    <path d="M372 253h58m-10-8 10 8-10 8m330-8h58m-10-8 10 8-10 8"/>
+  </g>
+  <g fill="#000" font-family="DejaVu Sans, sans-serif">
+    <text x="52" y="67" font-size="16" font-weight="700">MCP API BRIDGE / INSPECT</text>
+    <text x="52" y="118" font-size="44" font-weight="700">A tool catalog, not an API call.</text>
+    <g font-size="22" font-weight="700">
+      <text x="73" y="229">Save the spec</text><text x="450" y="229">Select operations</text><text x="827" y="229">Print the JSON</text>
+    </g>
+    <g font-size="18">
+      <text x="73" y="271">Stripe · GitHub · Petstore</text><text x="73" y="298">Pinned local files</text>
+      <text x="450" y="271">Tag · method · path</text><text x="450" y="298">Strict validation</text>
+      <text x="827" y="271">Tool names + input schemas</text><text x="827" y="298">No provider traffic</text>
+    </g>
+  </g>
+</svg>

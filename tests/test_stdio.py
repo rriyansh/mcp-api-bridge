@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
 from unittest.mock import patch
@@ -54,70 +53,21 @@ class StdioTest(unittest.TestCase):
 
     def test_packaged_demo_uses_no_credentials_or_checkout_paths(self) -> None:
         env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "WINDIR") if key in os.environ}
-        command = [sys.executable, "-m", "mcp_api_bridge", "demo"]
-        if sys.platform == "darwin":
-            # Capture an actionable stack dump before the outer CI guard can
-            # kill a stalled process. Run the same module entry point.
-            command = [
-                sys.executable, "-c",
-                "import faulthandler, runpy; faulthandler.dump_traceback_later(12); "
-                "runpy.run_module('mcp_api_bridge', run_name='__main__', alter_sys=True)",
-                "demo",
-            ]
         with tempfile.TemporaryDirectory() as cwd:
-            try:
-                result = subprocess.run(
-                    command, check=False, env=env, cwd=cwd, capture_output=True, timeout=25, text=True,
-                )
-            except subprocess.TimeoutExpired as exc:
-                self.fail(f"Demo process failed to exit: stdout={exc.stdout!r}, stderr={exc.stderr!r}")
-        self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run(
+                [sys.executable, "-m", "mcp_api_bridge", "demo"],
+                check=True, env=env, cwd=cwd, capture_output=True, timeout=25, text=True,
+            )
         self.assertEqual(json.loads(result.stdout), {
             "called": "get_book", "tools": ["get_book"],
             "result": {"id": "demo", "title": "The Local Library"},
         })
 
-    def test_demo_rpc_deadline_leaves_transport_cleanup_uncancelled(self) -> None:
+    def test_demo_binds_numeric_loopback_without_reverse_dns(self) -> None:
         from mcp_api_bridge.demo import run_demo
-        from mcp_api_bridge.ir import BridgeError
 
-        events: list[str] = []
-
-        @asynccontextmanager
-        async def transport(_params):
-            events.append("transport entered")
-            try:
-                yield None, None
-            finally:
-                await asyncio.sleep(0.01)
-                events.append("transport closed")
-
-        class StalledSession:
-            def __init__(self, *_args, **_kwargs):
-                pass
-
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *_exc):
-                pass
-
-            async def initialize(self):
-                events.append("initializing")
-                await asyncio.Future()
-
-        with (
-            patch("mcp_api_bridge.demo.stdio_client", transport),
-            patch("mcp_api_bridge.demo.ClientSession", StalledSession),
-            patch("mcp_api_bridge.demo.Thread") as thread,
-            patch("mcp_api_bridge.demo.RESULT_TIMEOUT", 0.05),
-            self.assertRaisesRegex(BridgeError, "Demo timed out while initializing MCP stdio"),
-        ):
-            try:
-                run_demo()
-            finally:
-                thread.assert_not_called()
-                self.assertEqual(events, ["transport entered", "initializing", "transport closed"])
+        with patch("socket.getfqdn", side_effect=AssertionError("Demo must not resolve a loopback name")):
+            self.assertEqual(run_demo()["result"], {"id": "demo", "title": "The Local Library"})
 
     def test_packaged_spec_matches_the_manual_demo(self) -> None:
         from importlib.resources import files

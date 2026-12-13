@@ -5,6 +5,7 @@ from typing import Any
 
 from graphql import (
     GraphQLError,
+    GraphQLInputObjectType,
     GraphQLList,
     GraphQLNonNull,
     Undefined,
@@ -29,18 +30,51 @@ SCALARS: dict[str, dict[str, Any]] = {
 }
 
 
-def argument_schema(t: Any, *, nullable: bool = True) -> dict[str, Any]:
-    if isinstance(t, GraphQLNonNull):
-        return argument_schema(t.of_type, nullable=False)
-    if isinstance(t, GraphQLList):
-        result: dict[str, Any] = {"type": "array", "items": argument_schema(t.of_type)}
-    elif isinstance(t, GraphQLEnumType):
-        result = {"type": "string", "enum": list(t.values)}
-    elif t.name in SCALARS:
-        result = SCALARS[t.name].copy()
-    else:
-        raise ValueError(f"Unsupported GraphQL argument type: {t.name}")
-    return {"anyOf": [result, {"type": "null"}]} if nullable else result
+def _required(type_: Any, default: Any) -> bool:
+    return isinstance(type_, GraphQLNonNull) and default is Undefined
+
+
+class _InputCompiler:
+    """Expand only bounded input trees, without emitting unresolved references."""
+
+    def __init__(self) -> None:
+        self.remaining = 20_000
+
+    def schema(
+        self, type_: Any, *, nullable: bool = True,
+        active: tuple[str, ...] = (), depth: int = 0,
+    ) -> dict[str, Any]:
+        self.remaining -= 1
+        if self.remaining < 0 or depth > 12:
+            raise ValueError("GraphQL input schema exceeds its depth or expansion budget")
+        if isinstance(type_, GraphQLNonNull):
+            return self.schema(type_.of_type, nullable=False, active=active, depth=depth)
+        if isinstance(type_, GraphQLList):
+            result: dict[str, Any] = {
+                "type": "array",
+                "items": self.schema(type_.of_type, active=active, depth=depth + 1),
+            }
+        elif isinstance(type_, GraphQLInputObjectType):
+            if getattr(type_, "is_one_of", False):
+                raise ValueError("OneOf GraphQL input objects are not supported")
+            if type_.name in active:
+                raise ValueError(f"Recursive GraphQL input object is not supported: {type_.name}")
+            nested = (*active, type_.name)
+            properties = {
+                name: self.schema(field.type, active=nested, depth=depth + 1)
+                for name, field in type_.fields.items()
+            }
+            required = [name for name, field in type_.fields.items() if _required(field.type, field.default_value)]
+            result = {"type": "object", "properties": properties, "additionalProperties": False}
+            if required:
+                result["required"] = required
+        elif isinstance(type_, GraphQLEnumType):
+            result = {"type": "string", "enum": list(type_.values)}
+        elif type_.name in SCALARS:
+            result = SCALARS[type_.name].copy()
+        else:
+            raise ValueError(f"Unsupported GraphQL argument type: {type_.name}")
+        return {"anyOf": [result, {"type": "null"}]} if nullable else result
 
 
 def operations(text: str, path: str) -> list[Operation]:
@@ -57,14 +91,15 @@ def operations(text: str, path: str) -> list[Operation]:
     if schema.query_type is None:
         raise ValueError("GraphQL SDL needs a query root")
     out: list[Operation] = []
+    compiler = _InputCompiler()
     for name, field in schema.query_type.fields.items():
         params: list[Parameter] = []
         declarations: list[str] = []
         args: list[str] = []
         for argname, arg in field.args.items():
             params.append(Parameter(
-                argname, "graphql", argument_schema(arg.type),
-                isinstance(arg.type, GraphQLNonNull) and arg.default_value is Undefined,
+                argname, "graphql", compiler.schema(arg.type),
+                _required(arg.type, arg.default_value),
             ))
             default = ast_from_value(arg.default_value, arg.type) if arg.default_value is not Undefined else None
             suffix = " = " + print_ast(default) if default is not None else ""

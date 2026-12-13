@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from graphql import build_schema, parse, validate
+from graphql import build_schema, graphql_sync, parse, validate
 from jsonschema import Draft202012Validator
 
 from mcp_api_bridge.ir import validate_operations
@@ -292,6 +292,57 @@ components:
         self.assertFalse(op.parameters[1].required)
         self.assertEqual(validate(build_schema(sdl), parse(op.graphql_query)), [])
 
-    def test_graphql_rejects_complex_input(self):
-        with self.assertRaisesRegex(ValueError, "Unsupported GraphQL argument"):
-            self.load("input Input { x: Int } type Query { f(i: Input): Int }", ".graphql")
+    def test_graphql_nested_input_lists_keep_required_default_and_null_semantics(self):
+        sdl = """
+            enum Sort { ASC DESC }
+            input Range { start: Int! end: Int }
+            input Filter { ranges: [Range!]! order: Sort! = ASC }
+            type Query { search(filter: Filter!, fallback: Filter = {ranges: []}): Int }
+        """
+        op, = self.load(sdl, ".graphql")
+        schema = build_schema(sdl)
+        self.assertEqual(validate(schema, parse(op.graphql_query)), [])
+        observed = []
+        def search(root, info, **kwargs):
+            observed.append(kwargs)
+            return 1
+        schema.query_type.fields["search"].resolve = search
+        for supplied in ({"filter": {"ranges": []}}, {"filter": {"ranges": []}, "fallback": None}):
+            result = graphql_sync(schema, op.graphql_query, variable_values=supplied)
+            self.assertIsNone(result.errors)
+        self.assertEqual(observed, [
+            {"filter": {"ranges": [], "order": "ASC"}, "fallback": {"ranges": [], "order": "ASC"}},
+            {"filter": {"ranges": [], "order": "ASC"}, "fallback": None},
+        ])
+        validator = Draft202012Validator(op.input_schema())
+        for variables in (
+            {"filter": {"ranges": [{"start": 0}, {"start": 1, "end": None}]}},
+            {"filter": {"ranges": [], "order": "DESC"}, "fallback": None},
+        ):
+            with self.subTest(variables=variables):
+                self.assertTrue(validator.is_valid({"variables": variables}))
+        for variables in (
+            {"filter": None}, {}, {"filter": {}}, {"filter": {"ranges": [None]}},
+            {"filter": {"ranges": [{"end": 1}]}}, {"filter": {"ranges": [{"start": 0, "extra": 1}]}},
+            {"filter": {"ranges": [], "order": None}}, {"filter": {"ranges": [], "order": "BAD"}},
+        ):
+            with self.subTest(variables=variables):
+                self.assertFalse(validator.is_valid({"variables": variables}))
+
+    def test_graphql_input_objects_reject_unsupported_fields_and_recursive_shapes(self):
+        for sdl, error in (
+            ("input Input { next: Input } type Query { f(i: Input): Int }", "Recursive GraphQL input object"),
+            ("input A { b: B } input B { a: [A] } type Query { f(i: A): Int }", "Recursive GraphQL input object"),
+            ("scalar Date input Input { x: Date } type Query { f(i: Input): Int }", "Unsupported GraphQL argument"),
+            ("input Input @oneOf { x: Int y: Int } type Query { f(i: Input): Int }", "GraphQL SDL|OneOf"),
+        ):
+            with self.subTest(sdl=sdl), self.assertRaisesRegex(ValueError, error):
+                self.load(sdl, ".graphql")
+
+    def test_graphql_input_object_nesting_and_expansion_are_bounded(self):
+        nested = " ".join(f"input I{i} {{ next: I{i+1}! }}" for i in range(15))
+        with self.assertRaisesRegex(ValueError, "GraphQL input schema exceeds"):
+            self.load(nested + " input I15 { value: Int } type Query { f(i: I0): Int }", ".graphql")
+        branching = " ".join(f"input I{i} {{ a: I{i+1}! b: I{i+1}! c: I{i+1}! }}" for i in range(9))
+        with self.assertRaisesRegex(ValueError, "GraphQL input schema exceeds"):
+            self.load(branching + " input I9 { value: Int } type Query { f(i: I0): Int }", ".graphql")

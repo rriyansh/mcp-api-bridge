@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Compile bounded, non-recursive GraphQL input objects for read queries.
+  Preserve nested field requirements and leave omitted defaults to the backend.
+
 ## 0.2.0 (source; not tagged)
 
 - Compile primitive OpenAPI 3 query arrays using standard repeated query

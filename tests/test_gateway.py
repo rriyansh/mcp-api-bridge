@@ -175,6 +175,23 @@ class GatewayTest(unittest.TestCase):
         result = Gateway(self.url).call(opt, {"variables": {"id": "one"}})
         self.assertEqual(json.loads(result), {"data": {"query": query, "variables": {"id": "one"}}})
 
+    def test_graphql_input_objects_are_forwarded_as_variables_without_rewriting(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            spec = Path(directory) / "source.graphql"
+            spec.write_text("""
+                input Filter { name: String! limit: Int! = 10 }
+                type Query { search(filter: Filter!): Int }
+            """, encoding="utf-8")
+            operation, = validate_operations(load_operations(spec)).values()
+        variables = {"filter": {"name": "Books"}}
+        payload = json.loads(Gateway(self.url).call(operation, {"variables": variables}))
+        self.assertEqual(payload["data"], {
+            "query": "query BridgeOperation($filter: Filter!) { search(filter: $filter) }",
+            "variables": variables,
+        })
+        with self.assertRaisesRegex(BridgeError, "input schema"):
+            Gateway(self.url).call(operation, {"variables": {"filter": {"limit": 20}}})
+
     def test_rejects_unusable_base_urls(self) -> None:
         for url in ("ftp://example.com", "https://u:p@example.com", "https://example.com?a=1",
                     "https://example.com/a/../b", "https://example.com/a%2Fbc", "http://example.com:0"):

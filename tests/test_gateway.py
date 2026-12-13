@@ -88,6 +88,27 @@ class GatewayTest(unittest.TestCase):
             WRITE, {"body": {"title": "One"}},
         )), {"data": {"title": "One"}})
 
+    def test_openapi_form_arrays_preserve_items_and_are_encoded_individually(self) -> None:
+        operation = self._compile({
+            "openapi": "3.1.0",
+            "paths": {"/items": {"get": {"parameters": [
+                {"in": "query", "name": "name", "required": True,
+                 "schema": {"type": "array", "maxItems": 2, "items": {
+                     "type": "string", "enum": ["a & b", "c,d"],
+                 }}},
+                {"in": "query", "name": "active", "style": "form", "explode": True,
+                 "schema": {"type": "array", "items": {"type": "boolean"}}},
+            ]}}},
+        })
+        gateway = Gateway(self.url)
+        result = gateway.call(operation, {"query": {"name": ["a & b", "c,d"], "active": [False, True]}})
+        self.assertEqual(json.loads(result), {"path": "/items?name=a+%26+b&name=c%2Cd&active=false&active=true"})
+        for value in ([], "c,d", ["other"], ["c,d"] * 3):
+            with self.subTest(value=value), self.assertRaisesRegex(BridgeError, "input schema"):
+                gateway.call(operation, {"query": {"name": value}})
+        self.assertEqual(json.loads(gateway.call(operation, {"query": {"name": ["c,d"]}})),
+                         {"path": "/items?name=c%2Cd"})
+
     def test_postman_query_and_body_reach_the_loopback_backend(self) -> None:
         operation = self._compile({
             "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},

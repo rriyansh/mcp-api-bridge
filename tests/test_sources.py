@@ -48,6 +48,26 @@ components:
         self.assertEqual(op.input_schema()["required"], ["path"])
         self.assertEqual(op.input_schema()["properties"]["query"]["properties"]["detail"], {"type": "boolean"})
 
+    def test_openapi_query_arrays_reject_ambiguous_or_unsupported_shapes(self):
+        param = {"in": "query", "name": "filter", "schema": {
+            "type": "array", "items": {"type": "string"},
+        }}
+        for change in (
+            {"explode": False}, {"explode": "true"}, {"style": "spaceDelimited"},
+            {"in": "header"}, {"allowReserved": True},
+            {"schema": {"type": "array", "items": {"type": "object"}}},
+            {"schema": {"type": "array", "items": {"type": "string"}, "prefixItems": [{"type": "boolean"}]}},
+            {"schema": {"type": "array", "items": {"type": "string"}, "maxItems": 0}},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.load({"openapi": "3.1.0", "paths": {
+                    "/items": {"get": {"parameters": [param | change]}},
+                }})
+        with self.assertRaisesRegex(ValueError, "scalar"):
+            self.load({"version": 1, "operations": [{
+                "name": "read_items", "method": "GET", "path": "/items", "parameters": [param],
+            }]})
+
     def test_openapi_nullable_body_and_references(self):
         op, = self.load({
             "openapi": "3.0.3",

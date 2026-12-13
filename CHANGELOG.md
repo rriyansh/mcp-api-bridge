@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compile primitive OpenAPI 3 query arrays using standard repeated query
+  keys and preserve their item schemas and size limits.
+
 - Serve the same selected OpenAPI/Swagger tools shown by filtered inspection,
   without enabling write tools by default.
 

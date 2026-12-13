@@ -61,7 +61,7 @@ def parameter(
         raise ValueError("Path parameters must be required")
     if ("content" in p or p.get("allowReserved") or p.get("allowEmptyValue")
             or "collectionFormat" in p):
-        raise ValueError("Only plain scalar HTTP parameters are supported")
+        raise ValueError("Non-default parameter serialization is not supported")
     if "style" in p and p["style"] != ("form" if location == "query" else "simple"):
         raise ValueError("Non-default parameter serialization is not supported")
     if swagger:
@@ -73,7 +73,18 @@ def parameter(
         raw_schema = p.get("schema")
     schema = resolver.schema(raw_schema)
     t = schema.get("type")
-    if not isinstance(t, str) or t not in SCALARS:
+    if t == "array" and location == "query" and not (swagger or manifest):
+        if p.get("explode", True) is not True:
+            raise ValueError("OpenAPI query arrays require form serialization with explode=true")
+        items = schema.get("items")
+        item_type = items.get("type") if isinstance(items, dict) else None
+        if not isinstance(item_type, str) or item_type not in SCALARS or "prefixItems" in schema:
+            raise ValueError("OpenAPI query arrays need one scalar item type")
+        if schema.get("maxItems") == 0:
+            raise ValueError("OpenAPI query arrays need at least one serializable item")
+        # Repeated keys cannot distinguish an empty array from an absent field.
+        schema["minItems"] = max(1, schema.get("minItems", 0))
+    elif not isinstance(t, str) or t not in SCALARS:
         raise ValueError("HTTP parameters must have a scalar type")
     return Parameter(name=name, location=location, schema=schema, required=required)
 

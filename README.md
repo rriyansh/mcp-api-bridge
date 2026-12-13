@@ -1,5 +1,31 @@
 # MCP API Bridge
 
+![Actual local MCP lookup in the built-in demo.](docs/readme-live-demo.gif)
+
+[Run the documented local demo](https://github.com/rriyansh/mcp-api-bridge#try-it-with-one-command)
+
+### Three-command quickstart
+
+Python 3.11+ and Git.
+
+```sh
+git clone https://github.com/rriyansh/mcp-api-bridge.git && cd mcp-api-bridge
+python3 -m venv .venv && .venv/bin/python -m pip install .
+.venv/bin/mcp-api-bridge demo
+```
+
+### How the pieces fit together
+
+```mermaid
+flowchart LR
+  A["API description"] --> B["Parser and normalized operations"] --> C["Input schema validation"] --> D["MCP stdio"] --> E["Configured HTTP service"]
+```
+
+### What I learned
+
+Keep tool inspection separate from tool execution. A useful schema can be reviewed offline before anyone decides which operation should be callable.
+
+
 Convert OpenAPI, Swagger, Postman, REST and GraphQL definitions into callable **Model Context Protocol (MCP)** tools without an AI-service subscription or model API key.
 
 ![Monochrome terminal preview of the MCP API Bridge inspect and serve commands](docs/preview.svg)

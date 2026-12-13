@@ -4,10 +4,10 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import as_file, files
 from pathlib import Path
-from datetime import timedelta
 from threading import Thread
 
 from mcp import ClientSession, StdioServerParameters

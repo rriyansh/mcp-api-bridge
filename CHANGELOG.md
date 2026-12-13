@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Filter OpenAPI or Swagger inspection by tag, HTTP method and exact path.
+  Add reproducible offline catalogs using public Stripe, GitHub and Swagger
+  Petstore definitions with explicit optional-input omissions where needed.
+
 ## 0.1.1
 
 - Add `mcp-api-bridge --version` and verify the npm launcher and installed

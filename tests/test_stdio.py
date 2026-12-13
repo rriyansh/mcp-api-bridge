@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from importlib.metadata import version
 from pathlib import Path
+from unittest.mock import patch
 
 import test_gateway
 from mcp import ClientSession, StdioServerParameters
@@ -49,6 +50,29 @@ class StdioTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("lookup: header 'X-API-Key' is reserved", result.stderr)
         self.assertIn("configure backend authentication separately", result.stderr)
+
+    def test_packaged_demo_uses_no_credentials_or_checkout_paths(self) -> None:
+        env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "WINDIR") if key in os.environ}
+        with tempfile.TemporaryDirectory() as cwd:
+            result = subprocess.run(
+                [sys.executable, "-m", "mcp_api_bridge", "demo"],
+                check=True, env=env, cwd=cwd, capture_output=True, timeout=25, text=True,
+            )
+        self.assertEqual(json.loads(result.stdout), {
+            "called": "get_book", "tools": ["get_book"],
+            "result": {"id": "demo", "title": "The Local Library"},
+        })
+
+    def test_demo_binds_numeric_loopback_without_reverse_dns(self) -> None:
+        from mcp_api_bridge.demo import run_demo
+
+        with patch("socket.getfqdn", side_effect=AssertionError("Demo must not resolve a loopback name")):
+            self.assertEqual(run_demo()["result"], {"id": "demo", "title": "The Local Library"})
+
+    def test_packaged_spec_matches_the_manual_demo(self) -> None:
+        from importlib.resources import files
+
+        self.assertEqual(files("mcp_api_bridge").joinpath("demo_openapi.yaml").read_bytes(), SPEC.read_bytes())
 
     def test_real_mcp_client_and_backend(self) -> None:
         test_gateway.GatewayTest.setUpClass()

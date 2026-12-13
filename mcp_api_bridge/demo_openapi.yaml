@@ -1,0 +1,36 @@
+openapi: 3.1.0
+info:
+  title: Books demo
+  version: "1"
+paths:
+  /books/{book}:
+    get:
+      operationId: get_book
+      description: Read a sample book by ID.
+      parameters:
+        - name: book
+          in: path
+          required: true
+          schema: {type: string}
+        - name: language
+          in: query
+          schema: {type: string}
+      responses:
+        "200":
+          description: Sample book
+  /books:
+    post:
+      operationId: create_book
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {type: string}
+              required: [title]
+              additionalProperties: false
+      responses:
+        "200":
+          description: Accepted book

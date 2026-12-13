@@ -61,6 +61,7 @@ jobs:
           mcp-api-bridge --help
           test "$(python -m mcp_api_bridge --version)" = "$expected"
           test "$(mcp-api-bridge --version)" = "$expected"
+          mcp-api-bridge demo | grep -F '"title": "The Local Library"'
           python -m pip check
       - name: Verify npm tarball launcher
         run: |
@@ -76,4 +77,5 @@ jobs:
       - name: Verify Docker entry point
         run: |
           docker build -t mcp-api-bridge:ci .
+          docker run --rm --network none mcp-api-bridge:ci demo | grep -F '"title": "The Local Library"'
           docker run --rm --network none -v "$PWD/examples:/specs:ro" mcp-api-bridge:ci inspect /specs/openapi.yaml | grep '"name": "get_book"'

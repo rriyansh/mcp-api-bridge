@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `mcp-api-bridge demo`, a credential-free walkthrough that calls a
+  packaged OpenAPI example over MCP stdio. Bind the demo's loopback HTTP
+  server without reverse DNS so startup never blocks on the OS resolver.
+
 ## 0.1.1
 
 - Add `mcp-api-bridge --version` and verify the npm launcher and installed

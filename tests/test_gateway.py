@@ -129,6 +129,33 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(json.loads(gateway.call(operation, {"query": {"name": ["c,d"]}})),
                          {"path": "/items?name=c%2Cd"})
 
+    def test_swagger_multi_query_arrays_preserve_constraints_and_repeated_keys(self) -> None:
+        operation = self._compile({
+            "swagger": "2.0", "basePath": "/v2",
+            "paths": {"/items": {"get": {"parameters": [
+                {"in": "query", "name": "tag", "type": "array", "collectionFormat": "multi",
+                 "uniqueItems": True, "maxItems": 2,
+                 "items": {"type": "string", "enum": ["a & b", "c,d"]}},
+            ]}}},
+        })
+        gateway = Gateway(self.url)
+        result = gateway.call(operation, {"query": {"tag": ["a & b", "c,d"]}})
+        self.assertEqual(json.loads(result), {"path": "/v2/items?tag=a+%26+b&tag=c%2Cd"})
+        for tags in ([], ["other"], ["c,d", "c,d"], ["a & b", "c,d", "c,d"]):
+            with self.subTest(tags=tags), self.assertRaisesRegex(BridgeError, "input schema"):
+                gateway.call(operation, {"query": {"tag": tags}})
+        self.assertEqual(json.loads(gateway.call(operation, {})), {"path": "/v2/items"})
+
+    def test_swagger_rejects_other_query_array_serialization(self) -> None:
+        array = {"in": "query", "name": "tag", "type": "array", "items": {"type": "string"}}
+        for change in ({}, {"collectionFormat": "csv"}, {"collectionFormat": "pipes"},
+                       {"collectionFormat": "multi", "in": "header"},
+                       {"collectionFormat": "multi", "items": {"type": "array", "items": {"type": "string"}}}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "serialization|scalar"):
+                self._compile({"swagger": "2.0", "paths": {"/items": {"get": {
+                    "parameters": [array | change],
+                }}}})
+
     def test_postman_query_and_body_reach_the_loopback_backend(self) -> None:
         operation = self._compile({
             "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},

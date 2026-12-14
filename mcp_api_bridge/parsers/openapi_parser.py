@@ -59,8 +59,12 @@ def parameter(
     required = boolean(p.get("required", manifest and location == "path"), "Parameter required")
     if location == "path" and not required:
         raise ValueError("Path parameters must be required")
+    swagger_multi = (
+        swagger and location == "query" and p.get("type") == "array"
+        and p.get("collectionFormat") == "multi"
+    )
     if ("content" in p or p.get("allowReserved") or p.get("allowEmptyValue")
-            or "collectionFormat" in p):
+            or ("collectionFormat" in p and not swagger_multi)):
         raise ValueError("Non-default parameter serialization is not supported")
     if "style" in p and p["style"] != ("form" if location == "query" else "simple"):
         raise ValueError("Non-default parameter serialization is not supported")
@@ -68,20 +72,22 @@ def parameter(
         keys = {"type", "format", "enum", "default", "minimum", "maximum",
                 "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength",
                 "multipleOf", "pattern"}
+        if swagger_multi:
+            keys |= {"items", "minItems", "maxItems", "uniqueItems"}
         raw_schema = {k: p[k] for k in keys & p.keys()}
     else:
         raw_schema = p.get("schema")
     schema = resolver.schema(raw_schema)
     t = schema.get("type")
-    if t == "array" and location == "query" and not (swagger or manifest):
-        if p.get("explode", True) is not True:
+    if swagger_multi or (t == "array" and location == "query" and not (swagger or manifest)):
+        if not swagger_multi and p.get("explode", True) is not True:
             raise ValueError("OpenAPI query arrays require form serialization with explode=true")
         items = schema.get("items")
         item_type = items.get("type") if isinstance(items, dict) else None
         if not isinstance(item_type, str) or item_type not in SCALARS or "prefixItems" in schema:
-            raise ValueError("OpenAPI query arrays need one scalar item type")
+            raise ValueError("Query arrays need one scalar item type")
         if schema.get("maxItems") == 0:
-            raise ValueError("OpenAPI query arrays need at least one serializable item")
+            raise ValueError("Query arrays need at least one serializable item")
         # Repeated keys cannot distinguish an empty array from an absent field.
         schema["minItems"] = max(1, schema.get("minItems", 0))
     elif not isinstance(t, str) or t not in SCALARS:

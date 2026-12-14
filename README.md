@@ -89,20 +89,22 @@ For a host-launched Docker MCP server, keep stdin open with `-i`, omit `-t`, and
 | Input | Example | Scope |
 | --- | --- | --- |
 | OpenAPI 3.0/3.1 | [openapi.yaml](examples/openapi.yaml) | JSON or YAML, paths/operations, scalar HTTP parameters, exploded query arrays, JSON request bodies, resolvable local references |
-| Swagger 2.0 | `inspect swagger.json --format swagger` | JSON or YAML, `basePath`, JSON payloads |
+| Swagger 2.0 | `inspect swagger.json --format swagger` | JSON or YAML, `basePath`, repeated-key query arrays, JSON payloads |
 | Postman 2.0/2.1 | `inspect collection.json --format postman` | Saved requests and folders, JSON bodies; saved credentials and backend hosts are not imported |
 | Raw REST | [rest.json](examples/rest.json) | Explicit version-1 operations, methods, paths and schemas. An arbitrary URL does not describe its own operations. |
 | GraphQL SDL | [schema.graphql](examples/schema.graphql) | Query root fields, standard scalar/enum/list arguments and bounded input objects, fixed result selection. No endpoint introspection or arbitrary query input. |
 
 **HTTP headers and authentication.** OpenAPI 3.x parameter definitions for `Accept`, `Content-Type` and `Authorization` are ignored (the bridge owns those headers). Restricted headers such as `Host`, `Cookie` and `X-API-Key` cannot be tool arguments. For a backend that accepts a bearer token, use `serve --bearer-env BACKEND_TOKEN` with HTTPS and set the variable outside the MCP tool inputs. Other backend authentication schemes are not automatically configured.
 
-**OpenAPI 3.x query arrays.** Nonempty arrays of strings, integers, numbers,
-or booleans can use the default [form and explode serialization](https://spec.openapis.org/oas/v3.1#parameter-object).
+**OpenAPI and Swagger query arrays.** Nonempty arrays of strings, integers,
+numbers, or booleans use the default [form and explode serialization](https://spec.openapis.org/oas/v3.1#parameter-object)
+in OpenAPI 3.x, or explicit [`collectionFormat: multi`](https://spec.openapis.org/oas/v2.0.html#parameter-object)
+in Swagger 2.0.
 For example, `{"query":{"tag":["red","blue"]}}` becomes
 `?tag=red&tag=blue`. Item schemas and array constraints still apply.
 Omit an optional field rather than passing an empty array. Comma-separated,
-space-delimited and object arrays, and arrays in headers, paths, Swagger or
-REST manifests remain unsupported.
+space-delimited and object arrays, and arrays in headers, paths or REST
+manifests remain unsupported.
 
 **Postman imports.** A saved URL's structured query list is authoritative, including disabled items and explicitly empty lists. If the list is missing, the compiler reads the names from the raw URL's query string. The saved values are never defaults for the tool call. For a typed JSON body contract rather than an untyped Postman example, use OpenAPI or an explicit REST manifest.
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Support primitive Swagger 2.0 query arrays with explicit
+  `collectionFormat: multi`, preserving validation and repeated keys.
+
 - Expose JSON object tool results as MCP structured content without changing
   the original text response used by existing clients.
 

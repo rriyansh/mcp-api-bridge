@@ -165,6 +165,20 @@ components:
                 "requestBody": {"content": {"text/plain": {"schema": {"type": "string"}}}},
             }}}})
 
+    def test_yaml_openapi_scientific_notation_is_numeric_unless_quoted(self):
+        op, = self.load("""openapi: 3.0.3
+paths:
+  /metrics:
+    get:
+      parameters:
+        - in: query
+          name: step
+          schema: {type: number, multipleOf: 1e-3, minimum: -1E+3, description: '1e-3'}
+""", ".yaml")
+        self.assertEqual(op.parameters[0].schema, {
+            "type": "number", "multipleOf": 0.001, "minimum": -1000.0, "description": "1e-3",
+        })
+
     def test_bad_yaml_error_has_location_without_document_excerpt(self):
         with self.assertRaisesRegex(ValueError, "Invalid YAML at line") as caught:
             self.load("openapi: 3.1.0\nprivate-marker: [oops\n", ".yaml")

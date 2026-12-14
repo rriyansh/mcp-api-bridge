@@ -94,6 +94,14 @@ StrictYAML.yaml_implicit_resolvers = {
 StrictYAML.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF"))
 
 
+# PyYAML's default float resolver misses some YAML 1.2 exponent forms.
+StrictYAML.add_implicit_resolver(
+    "tag:yaml.org,2002:float",
+    re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+$"),
+    list("+-0123456789."),
+)
+
+
 def document(text: str, yaml_allowed: bool, *, max_nodes: int = 100_000) -> dict[str, Any]:
     try:
         parsed = yaml.load(text, Loader=StrictYAML) if yaml_allowed else json_value(text)

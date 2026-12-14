@@ -94,6 +94,8 @@ For a host-launched Docker MCP server, keep stdin open with `-i`, omit `-t`, and
 | Raw REST | [rest.json](examples/rest.json) | Explicit version-1 operations, methods, paths and schemas. An arbitrary URL does not describe its own operations. |
 | GraphQL SDL | [schema.graphql](examples/schema.graphql) | Query root fields, standard scalar/enum/list arguments and bounded input objects, fixed result selection. No endpoint introspection or arbitrary query input. |
 
+**YAML numeric constraints.** Write scientific notation such as `minimum: 1e-3` without quotes for a number. Quoted values remain strings.
+
 **HTTP headers and authentication.** OpenAPI 3.x parameter definitions for `Accept`, `Content-Type` and `Authorization` are ignored (the bridge owns those headers). Restricted headers such as `Host`, `Cookie` and `X-API-Key` cannot be tool arguments. For a backend that accepts a bearer token, use `serve --bearer-env BACKEND_TOKEN` with HTTPS and set the variable outside the MCP tool inputs. Other backend authentication schemes are not automatically configured.
 
 **OpenAPI and Swagger query arrays.** Nonempty arrays of strings, integers,

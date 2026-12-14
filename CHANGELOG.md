@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explain a compiled tool's source, required inputs, and availability offline.
+
 - Read YAML scientific notation in numeric constraints without coercing quoted strings.
 
 - Import repeated Postman query keys as array inputs without using saved values.

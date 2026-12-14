@@ -13,7 +13,7 @@ FORMATS = ("auto", "openapi", "swagger", "postman", "rest", "graphql")
 
 def load_operations(
     path: Path, format: str = "auto", *, graphql_path: str = "/graphql",
-    selection: Selection | None = None,
+    selection: Selection | None = None, allow_empty_selection: bool = False,
 ) -> list[Operation]:
     """Read a local source; never query a network endpoint during compilation."""
     if format not in FORMATS:
@@ -48,6 +48,8 @@ def load_operations(
         else:
             operations = openapi_parser.rest_manifest(root)
     if not operations:
+        if selection is not None and allow_empty_selection:
+            return []
         raise ValueError("No operations matched selection filters" if selection else "No supported operations found")
     if len(operations) > 512:
         raise ValueError("Source has more than 512 operations")

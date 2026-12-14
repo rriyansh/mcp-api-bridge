@@ -119,6 +119,23 @@ explicit null is allowed only for nullable fields. The bridge rejects
 recursive input objects, `@oneOf` input objects and custom input scalars.
 Mutations and subscriptions are not exposed.
 
+## Explain a generated tool without calling an API
+
+```bash
+mcp-api-bridge explain examples/openapi.yaml get_book
+mcp-api-bridge explain examples/openapi.yaml create_book
+mcp-api-bridge explain examples/openapi.yaml create_book --method get
+```
+
+JSON reports the compiled HTTP method and path, where each input parameter comes from,
+which inputs are required, and whether the tool would be advertised by `serve` under
+the same flags. The three examples report `available`, `requires_allow_write`, and
+`excluded_by_selection` respectively. `--allow-write` here only evaluates what the
+catalog would expose; it does not send an API request or change any configuration.
+Descriptions, examples, defaults, credentials, and response data are not included.
+Explaining a tool outside the selected catalog requires a valid unfiltered catalog;
+if it cannot compile, the CLI fails rather than guessing. Unknown tool names exit 2.
+
 ## Inspect real public OpenAPI specs offline
 
 Follow the [pinned Stripe, GitHub and Swagger Petstore walkthrough](docs/public-openapi.md)

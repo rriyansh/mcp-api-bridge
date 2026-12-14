@@ -11,7 +11,7 @@ import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from .ir import BridgeError, validate_operations
+from .ir import BridgeError, Operation, validate_operations
 from .parsers import load_operations
 from .parsers.openapi_parser import Selection
 
@@ -51,6 +51,29 @@ def _write_json(value: object) -> None:
             os.dup2(sink.fileno(), sys.stdout.fileno())
 
 
+def _explain(op: Operation, *, selected: bool, allow_write: bool) -> dict[str, object]:
+    reason = "available"
+    if not selected:
+        reason = "excluded_by_selection"
+    elif not op.read_only and not allow_write:
+        reason = "requires_allow_write"
+    return {
+        "name": op.name,
+        "source": {"method": op.method, "path": op.path,
+                   "kind": "graphql_query" if op.graphql_query is not None else "http"},
+        "selected": selected,
+        "enabled": reason == "available",
+        "read_only": op.read_only,
+        "reason": reason,
+        "parameters": [
+            {"name": param.name, "origin": param.location,
+             "required": param.required or param.location == "path"}
+            for param in sorted(op.parameters, key=lambda p: (p.location, p.name))
+        ],
+        "body": {"present": op.body_schema is not None, "required": op.body_required},
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mcp-api-bridge", description="Compile local API specs into MCP tools.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
@@ -59,14 +82,18 @@ def main(argv: list[str] | None = None) -> int:
     for name, help_text in (
         ("inspect", "Validate a local spec and print the MCP tool catalog without network access"),
         ("serve", "Serve the tool catalog over MCP stdio"),
+        ("explain", "Explain one generated tool and its selection policy offline"),
     ):
         cmd = commands.add_parser(name, help=help_text)
         cmd.add_argument("spec", type=Path)
         cmd.add_argument("--format", choices=FORMATS, default="auto")
         cmd.add_argument("--graphql-path", default="/graphql")
+        if name == "explain":
+            cmd.add_argument("tool", help="Compiled tool name (from inspect)")
+        if name in {"serve", "explain"}:
+            cmd.add_argument("--allow-write", action="store_true")
         if name == "serve":
             cmd.add_argument("--base-url", required=True)
-            cmd.add_argument("--allow-write", action="store_true")
             cmd.add_argument("--timeout", type=float, default=10.0)
             cmd.add_argument("--bearer-env", metavar="VARIABLE")
         cmd.add_argument("--tag", action="append", help="Match an OpenAPI/Swagger tag (repeat for alternatives)")
@@ -90,6 +117,23 @@ def main(argv: list[str] | None = None) -> int:
                 frozenset(args.path or ()), frozenset(args.method or ()), frozenset(args.tag or ()),
                 frozenset(args.omit_optional_query or ()), args.omit_optional_body,
             )
+        if args.command == "explain":
+            selected_ops = load_operations(
+                args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
+                allow_empty_selection=True,
+            )
+            candidates = validate_operations(selected_ops) if selected_ops else {}
+            operation = candidates.get(args.tool)
+            selected = operation is not None
+            if operation is None and selection is not None:
+                baseline = validate_operations(load_operations(
+                    args.spec, args.format, graphql_path=args.graphql_path,
+                ))
+                operation = baseline.get(args.tool)
+            if operation is None:
+                raise BridgeError("No compiled tool with that name; run inspect to list tool names")
+            _write_json(_explain(operation, selected=selected, allow_write=args.allow_write))
+            return 0
         ops = validate_operations(load_operations(
             args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
         ))

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any
 from urllib.parse import SplitResult, parse_qsl, urlsplit
 
@@ -98,9 +99,12 @@ def operations(root: dict[str, Any]) -> list[Operation]:
             path, query_keys = parse_url(req.get("url"))
             params = [Parameter(name, "path", {"type": "string"}, True)
                       for name in dict.fromkeys(PATH_PARAM.findall(path))]
-            if len(set(query_keys)) != len(query_keys):
-                raise ValueError("Repeated Postman query keys are not supported")
-            params.extend(Parameter(key, "query", {"type": "string"}) for key in query_keys)
+            for key, count in Counter(query_keys).items():
+                schema: dict[str, Any] = {"type": "string"}
+                if count > 1:
+                    # Empty lists cannot be distinguished from omitted query keys on the wire.
+                    schema = {"type": "array", "items": schema, "minItems": 1}
+                params.append(Parameter(key, "query", schema))
             seen: set[str] = set()
             for header in sequence(req.get("header", []), "Postman headers"):
                 header = mapping(header, "Postman header")

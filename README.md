@@ -106,7 +106,7 @@ Omit an optional field rather than passing an empty array. Comma-separated,
 space-delimited and object arrays, and arrays in headers, paths or REST
 manifests remain unsupported.
 
-**Postman imports.** A saved URL's structured query list is authoritative, including disabled items and explicitly empty lists. If the list is missing, the compiler reads the names from the raw URL's query string. The saved values are never defaults for the tool call. For a typed JSON body contract rather than an untyped Postman example, use OpenAPI or an explicit REST manifest.
+**Postman imports.** A saved URL's structured query list is authoritative, including disabled items and explicitly empty lists. If the list is missing, the compiler reads the names from the raw URL's query string. Repeated enabled keys are optional string-array inputs, serialized as repeated keys; single keys still take one string. The saved values are never defaults for the tool call. For a typed JSON body contract rather than an untyped Postman example, use OpenAPI or an explicit REST manifest.
 
 For GraphQL use `mcp-api-bridge inspect examples/schema.graphql`, or add
 `--graphql-path /api/graphql` to point at a different path when serving.

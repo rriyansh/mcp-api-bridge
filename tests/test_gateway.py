@@ -156,6 +156,30 @@ class GatewayTest(unittest.TestCase):
                     "parameters": [array | change],
                 }}}})
 
+    def test_postman_repeated_query_keys_use_string_arrays(self) -> None:
+        raw = "https://example.invalid/items?tag=saved-a&tag=saved-b&limit=5"
+        for url in (raw, {"raw": raw, "query": [
+            {"key": "tag", "value": "saved-a"}, {"key": "limit", "value": "5"},
+            {"key": "tag", "value": "saved-b"},
+            {"key": "limit", "value": "ignored", "disabled": True},
+        ]}):
+            with self.subTest(url=url):
+                operation = self._compile({
+                    "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+                    "item": [{"name": "list items", "request": {"method": "GET", "url": url}}],
+                })
+                self.assertEqual(operation.input_schema()["properties"]["query"]["properties"], {
+                    "tag": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                    "limit": {"type": "string"},
+                })
+                gateway = Gateway(self.url)
+                result = gateway.call(operation, {"query": {"tag": ["a & b", "c,d"], "limit": "2"}})
+                self.assertEqual(json.loads(result), {"path": "/items?tag=a+%26+b&tag=c%2Cd&limit=2"})
+                self.assertEqual(json.loads(gateway.call(operation, {})), {"path": "/items"})
+                for invalid in ([], "only", [False]):
+                    with self.subTest(invalid=invalid), self.assertRaisesRegex(BridgeError, "input schema"):
+                        gateway.call(operation, {"query": {"tag": invalid}})
+
     def test_postman_query_and_body_reach_the_loopback_backend(self) -> None:
         operation = self._compile({
             "info": {"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},

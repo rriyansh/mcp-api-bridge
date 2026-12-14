@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import repeated Postman query keys as array inputs without using saved values.
+
 - Support primitive Swagger 2.0 query arrays with explicit
   `collectionFormat: multi`, preserving validation and repeated keys.
 

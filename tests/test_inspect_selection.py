@@ -10,10 +10,10 @@ from mcp_api_bridge.__main__ import main
 
 
 class InspectSelectionTest(unittest.TestCase):
-    def inspect(self, paths, *flags, **extra):
+    def inspect(self, paths, *flags, version=None, **extra):
         with tempfile.TemporaryDirectory() as cwd:
             spec = Path(cwd) / "source.json"
-            spec.write_text(json.dumps({"openapi": "3.0.3", "paths": paths, **extra}), encoding="utf-8")
+            spec.write_text(json.dumps({**(version or {"openapi": "3.0.3"}), "paths": paths, **extra}), encoding="utf-8")
             with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
                 code = main(["inspect", str(spec), *flags])
         return code, out.getvalue(), err.getvalue()
@@ -58,3 +58,24 @@ class InspectSelectionTest(unittest.TestCase):
         self.assertIn("Cannot omit a required request body", self.inspect(paths, *flags)[2])
         paths["/balance"]["get"]["parameters"][0]["required"] = True
         self.assertIn("Cannot omit missing or required query parameter", self.inspect(paths, *flags)[2])
+
+    def test_parameter_descriptions_survive_openapi_and_swagger_inspection(self):
+        days = {"in": "query", "name": "days", "description": "Days, not hours."}
+        for version, type_details in [
+            ({"openapi": "3.0.3"}, {"schema": {"type": "integer"}}),
+            ({"swagger": "2.0"}, {"type": "integer"}),
+        ]:
+            with self.subTest(version=version):
+                parameters = [{**days, **type_details}]
+                if "openapi" in version:
+                    parameters.append({
+                        "in": "query", "name": "count", "description": "Fallback count.",
+                        "schema": {"type": "integer", "description": "Explicit count."},
+                    })
+                paths = {"/books": {"get": {"operationId": "list_books", "parameters": parameters}}}
+                code, out, err = self.inspect(paths, version=version)
+                self.assertEqual((code, err), (0, ""))
+                query = json.loads(out)[0]["inputSchema"]["properties"]["query"]["properties"]
+                self.assertEqual(query["days"].get("description"), "Days, not hours.")
+                if "openapi" in version:
+                    self.assertEqual(query["count"]["description"], "Explicit count.")

@@ -78,6 +78,9 @@ def parameter(
     else:
         raw_schema = p.get("schema")
     schema = resolver.schema(raw_schema)
+    parameter_description = p.get("description")
+    if "description" not in schema and isinstance(parameter_description, str):
+        schema["description"] = parameter_description[:4096]
     t = schema.get("type")
     if swagger_multi or (t == "array" and location == "query" and not (swagger or manifest)):
         if not swagger_multi and p.get("explode", True) is not True:

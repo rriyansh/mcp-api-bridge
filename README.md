@@ -155,6 +155,16 @@ comparison; it does not start the server or enable writes elsewhere. This
 compares names and enabled status; it does not detect changes to a tool's
 schema or backend behavior.
 
+### Diagnose a tool missing from the MCP client
+
+Start with the same local spec and path, method, and tag filters that the client
+uses for `serve`. If `explain` reports `excluded_by_selection`, review the
+filters rather than changing the backend. If it reports `requires_allow_write`,
+the operation is not in the default read-only catalog; do not enable writes just
+to make a check pass. If it reports `available`, check that the client is
+launching the same bridge version and spec with the same flags. Catalog
+availability doesn't test the backend URL or credentials.
+
 ## Inspect real public OpenAPI specs offline
 
 Follow the [pinned Stripe, GitHub and Swagger Petstore walkthrough](docs/public-openapi.md)

@@ -74,6 +74,10 @@ def _explain(op: Operation, *, selected: bool, allow_write: bool) -> dict[str, o
     }
 
 
+def _active_tools(operations: dict[str, Operation], *, allow_write: bool) -> dict[str, Operation]:
+    return {name: operation for name, operation in operations.items() if operation.read_only or allow_write}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mcp-api-bridge", description="Compile local API specs into MCP tools.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
@@ -83,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         ("inspect", "Validate a local spec and print the MCP tool catalog without network access"),
         ("serve", "Serve the tool catalog over MCP stdio"),
         ("explain", "Explain one generated tool and its selection policy offline"),
+        ("check", "Verify the exact served tool catalog without a network request"),
     ):
         cmd = commands.add_parser(name, help=help_text)
         cmd.add_argument("spec", type=Path)
@@ -90,7 +95,10 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--graphql-path", default="/graphql")
         if name == "explain":
             cmd.add_argument("tool", help="Compiled tool name (from inspect)")
-        if name in {"serve", "explain"}:
+        if name == "check":
+            cmd.add_argument("--expect-tool", action="append", required=True, metavar="NAME",
+                             help="Expected enabled tool name; repeat for each tool in the catalog")
+        if name in {"serve", "explain", "check"}:
             cmd.add_argument("--allow-write", action="store_true")
         if name == "serve":
             cmd.add_argument("--base-url", required=True)
@@ -117,6 +125,21 @@ def main(argv: list[str] | None = None) -> int:
                 frozenset(args.path or ()), frozenset(args.method or ()), frozenset(args.tag or ()),
                 frozenset(args.omit_optional_query or ()), args.omit_optional_body,
             )
+        if args.command == "check":
+            if any(not name.strip() or name != name.strip() for name in args.expect_tool):
+                raise BridgeError("Expected tool names must be nonempty and have no surrounding whitespace")
+            selected_ops = load_operations(
+                args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
+                allow_empty_selection=True,
+            )
+            operations = validate_operations(selected_ops) if selected_ops else {}
+            active_names = set(_active_tools(operations, allow_write=args.allow_write))
+            expected_names = set(args.expect_tool)
+            missing = sorted(expected_names - active_names)
+            unexpected = sorted(active_names - expected_names)
+            ok = not missing and not unexpected
+            _write_json({"ok": ok, "missing": missing, "unexpected": unexpected})
+            return 0 if ok else 1
         if args.command == "explain":
             selected_ops = load_operations(
                 args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
@@ -150,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
 
             gateway = Gateway(args.base_url, timeout=args.timeout, allow_write=args.allow_write,
                               bearer_env=args.bearer_env)
-            active = {name: op for name, op in ops.items() if op.read_only or args.allow_write}
+            active = _active_tools(ops, allow_write=args.allow_write)
             if not active:
                 raise BridgeError("No tools enabled; write methods require --allow-write")
             asyncio.run(serve(gateway, active))

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an offline CI gate for exact tool exposure under the serve policy.
+
 - Explain a compiled tool's source, required inputs, and availability offline.
 
 - Read YAML scientific notation in numeric constraints without coercing quoted strings.

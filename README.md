@@ -1,10 +1,12 @@
 # MCP API Bridge
 
-Convert OpenAPI, Swagger, Postman, REST and GraphQL definitions into callable **Model Context Protocol (MCP)** tools without an AI-service subscription or model API key.
+**Know what your agent can call before you connect it.** MCP API Bridge compiles OpenAPI, Swagger, Postman, REST and GraphQL definitions into a local Model Context Protocol (MCP) tool catalog. No model or model API key is required to generate, review, or serve the catalog.
 
 ![Monochrome terminal preview of the MCP API Bridge inspect and serve commands](docs/preview.svg)
 
-The bridge has two jobs: `inspect` turns a local definition into a reviewable tool catalog, and `serve` exposes the catalog to an MCP client over stdio. Tool names and JSON Schemas come from code, not from a model. Only an actual tool call contacts the single backend configured by the operator. An upstream API can still require its own credentials or charge for use.
+1. **Inspect** the selected tool names and input schemas offline with `inspect`.
+2. **Explain** where an input came from and why a tool is enabled, filtered, or blocked with `explain`.
+3. **Serve** that reviewed catalog over local stdio. Writes stay off unless explicitly enabled. Only an actual tool call contacts the configured backend, which can still require its own credentials.
 
 Read the [MCP API Bridge case study](https://iamreyansh.online/projects/mcp-api-bridge) for the design and tested loopback demo, or find more tools on [Reyansh Dixit’s GitHub profile](https://github.com/rriyansh).
 

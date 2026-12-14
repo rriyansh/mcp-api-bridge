@@ -10,9 +10,10 @@ from graphql import (
     GraphQLNonNull,
     Undefined,
     ast_from_value,
-    build_schema,
+    build_ast_schema,
     is_composite_type,
     is_enum_type,
+    parse,
     print_ast,
     validate_schema,
 )
@@ -82,7 +83,7 @@ def operations(text: str, path: str) -> list[Operation]:
     if PATH_PARAM.search(path):
         raise ValueError("GraphQL endpoint path cannot contain parameters")
     try:
-        schema = build_schema(text, max_tokens=25_000)
+        schema = build_ast_schema(parse(text, max_tokens=25_000))
         errors = validate_schema(schema)
         if errors:
             raise ValueError(f"Invalid GraphQL SDL: {errors[0].message}")

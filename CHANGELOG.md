@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the GraphQL token limit compatible with graphql-core 3.2.6.
+
 - Add an offline CI gate for exact tool exposure under the serve policy.
 
 - Explain a compiled tool's source, required inputs, and availability offline.

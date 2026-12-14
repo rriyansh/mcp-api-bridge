@@ -291,6 +291,11 @@ paths:
                 }}],
             })
 
+    def test_graphql_sdl_preserves_parse_token_budget(self):
+        sdl = "type Query {\n" + "\n".join(f"field{i}: String" for i in range(9000)) + "\n}"
+        with self.assertRaisesRegex(ValueError, "more than 25000 tokens"):
+            self.load(sdl, ".graphql")
+
     def test_graphql(self):
         sdl = """
             enum Level { BRIEF FULL }

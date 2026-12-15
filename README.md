@@ -146,8 +146,17 @@ if it cannot compile, the CLI fails rather than guessing. Unknown tool names exi
 mcp-api-bridge check examples/openapi.yaml --method get --path '/books/{book}' --expect-tool get_book
 ```
 
-Repeat `--expect-tool` once for each distinct expected name. Duplicate names
-are a usage error (exit 2). The command uses the same tool
+Repeat `--expect-tool` once for each distinct expected name. For a catalog
+used across multiple CI jobs, commit a small UTF-8 JSON file such as
+`ci/expected-tools.json` containing `["get_book"]`, then run:
+
+```sh
+mcp-api-bridge check examples/openapi.yaml --expect-tools-file ci/expected-tools.json
+```
+
+Use either form, not both. The file must contain a nonempty array of distinct
+tool names and cannot exceed 64 KiB. Invalid files and duplicate names are
+usage errors (exit 2). The command uses the same tool
 selection and write policy as `serve`, without contacting an API. It emits
 sorted `missing` and `unexpected` names. Exit 0 means an exact match, exit 1
 means catalog drift, and exit 2 means invalid input. Reuse your intended

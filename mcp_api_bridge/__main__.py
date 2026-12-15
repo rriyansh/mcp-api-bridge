@@ -79,6 +79,27 @@ def _active_tools(operations: dict[str, Operation], *, allow_write: bool) -> dic
     return {name: operation for name, operation in operations.items() if operation.read_only or allow_write}
 
 
+def _expected_catalog_names(names: list[str] | None, manifest: Path | None) -> set[str]:
+    if manifest is not None:
+        limit = 64 * 1024
+        with manifest.open("rb") as handle:
+            raw = handle.read(limit + 1)
+        if len(raw) > limit:
+            raise BridgeError("Expected tools file exceeds 64 KiB")
+        try:
+            names = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise BridgeError("Expected tools file must contain a UTF-8 JSON array") from None
+    if not isinstance(names, list) or not names or any(
+        not isinstance(name, str) or not name.strip() or name != name.strip() for name in names
+    ):
+        raise BridgeError("Expected tool names must be a nonempty list of strings without surrounding whitespace")
+    duplicates = sorted(name for name, count in Counter(names).items() if count > 1)
+    if duplicates:
+        raise BridgeError(f"Duplicate expected tool names: {', '.join(duplicates)}")
+    return set(names)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mcp-api-bridge", description="Compile local API specs into MCP tools.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
@@ -97,8 +118,11 @@ def main(argv: list[str] | None = None) -> int:
         if name == "explain":
             cmd.add_argument("tool", help="Compiled tool name (from inspect)")
         if name == "check":
-            cmd.add_argument("--expect-tool", action="append", required=True, metavar="NAME",
-                             help="Expected enabled tool name; repeat for each tool in the catalog")
+            expected = cmd.add_mutually_exclusive_group(required=True)
+            expected.add_argument("--expect-tool", action="append", metavar="NAME",
+                                  help="Expected enabled tool name; repeat for each tool in the catalog")
+            expected.add_argument("--expect-tools-file", type=Path, metavar="JSON",
+                                  help="Read expected enabled tool names from a local JSON array")
         if name in {"serve", "explain", "check"}:
             cmd.add_argument("--allow-write", action="store_true")
         if name == "serve":
@@ -127,18 +151,13 @@ def main(argv: list[str] | None = None) -> int:
                 frozenset(args.omit_optional_query or ()), args.omit_optional_body,
             )
         if args.command == "check":
-            if any(not name.strip() or name != name.strip() for name in args.expect_tool):
-                raise BridgeError("Expected tool names must be nonempty and have no surrounding whitespace")
-            duplicates = sorted(name for name, count in Counter(args.expect_tool).items() if count > 1)
-            if duplicates:
-                raise BridgeError(f"Duplicate expected tool names: {', '.join(duplicates)}")
+            expected_names = _expected_catalog_names(args.expect_tool, args.expect_tools_file)
             selected_ops = load_operations(
                 args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
                 allow_empty_selection=True,
             )
             operations = validate_operations(selected_ops) if selected_ops else {}
             active_names = set(_active_tools(operations, allow_write=args.allow_write))
-            expected_names = set(args.expect_tool)
             missing = sorted(expected_names - active_names)
             unexpected = sorted(active_names - expected_names)
             ok = not missing and not unexpected

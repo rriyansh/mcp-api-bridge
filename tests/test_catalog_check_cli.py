@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -48,3 +49,42 @@ class CatalogCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")
         self.assertIn("Duplicate expected tool names: get_book", result.stderr)
+
+
+    def test_expected_tools_file_uses_same_exact_comparison(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "expected.json"
+            for names, expected, missing in (
+                (["get_book"], 0, []),
+                (["create_book"], 1, ["create_book"]),
+            ):
+                with self.subTest(names=names):
+                    manifest.write_text(json.dumps(names), encoding="utf-8")
+                    result = run_check("--expect-tools-file", str(manifest))
+                    self.assertEqual((result.returncode, result.stderr), (expected, ""))
+                    self.assertEqual(json.loads(result.stdout)["missing"], missing)
+            mixed = run_check("--expect-tools-file", str(manifest), "--expect-tool", "get_book")
+            self.assertEqual(mixed.returncode, 2)
+            self.assertEqual(mixed.stdout, "")
+
+    def test_invalid_expected_tools_files_are_usage_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "expected.json"
+            cases = (
+                (b'[]', "nonempty list"),
+                (b'{"name":"get_book"}', "nonempty list"),
+                (b'[1]', "nonempty list"),
+                (b'[""]', "nonempty list"),
+                (b'[" get_book"]', "surrounding whitespace"),
+                (b'["get_book","get_book"]', "Duplicate expected tool names"),
+                (b'[', "UTF-8 JSON array"),
+                (bytes([255]), "UTF-8 JSON array"),
+                (b' ' * (65536 + 1), "exceeds 64 KiB"),
+            )
+            for content, message in cases:
+                with self.subTest(message=message, size=len(content)):
+                    manifest.write_bytes(content)
+                    result = run_check("--expect-tools-file", str(manifest))
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(message, result.stderr)

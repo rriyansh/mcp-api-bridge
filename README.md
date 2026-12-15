@@ -151,10 +151,14 @@ used across multiple CI jobs, commit a small UTF-8 JSON file such as
 `ci/expected-tools.json` containing `["get_book"]`, then run:
 
 ```sh
-mcp-api-bridge check examples/openapi.yaml --expect-tools-file ci/expected-tools.json
+mkdir -p ci
+printf '%s\n' '["get_book"]' > ci/expected-tools.json
+mcp-api-bridge check examples/openapi.yaml \
+  --method get --path '/books/{book}' \
+  --expect-tools-file ci/expected-tools.json
 ```
 
-Use either form, not both. The file must contain a nonempty array of distinct
+The manifest example uses the same filter as the one-tool example above. On a real repository, review and commit the expected names instead of regenerating the baseline in CI. Use either form, not both. The file must contain a nonempty array of distinct
 tool names and cannot exceed 64 KiB. Invalid files and duplicate names are
 usage errors (exit 2). The command uses the same tool
 selection and write policy as `serve`, without contacting an API. It emits

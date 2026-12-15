@@ -42,3 +42,9 @@ class CatalogCheckTests(unittest.TestCase):
                 result = run_check(*flags)
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, "")
+
+    def test_repeated_expected_tool_is_a_usage_error(self):
+        result = run_check("--expect-tool", "get_book", "--expect-tool", "get_book")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Duplicate expected tool names: get_book", result.stderr)

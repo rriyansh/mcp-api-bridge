@@ -161,6 +161,10 @@ class Gateway:
                 raw = response.read(MAX_BYTES + 1)
                 if len(raw) > MAX_BYTES:
                     raise BridgeError("Backend response exceeds 1 MiB")
+                # A bounded read may return early EOF without raising IncompleteRead.
+                # http.client tracks the remaining length for fixed-size bodies only.
+                if response.length:
+                    raise BridgeError("Backend response ended before its declared length")
                 media_type = response.headers.get_content_type()
                 if raw and not (media_type.startswith("text/") or media_type.endswith(("/json", "+json"))):
                     raise BridgeError("Backend response is not text or JSON")

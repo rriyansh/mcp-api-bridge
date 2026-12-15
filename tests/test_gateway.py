@@ -37,7 +37,20 @@ RAW_RESPONSES = {
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_HEAD(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Length", "24")
+        self.end_headers()
+
     def do_GET(self) -> None:
+        if self.path in {"/complete-text", "/short-text"}:
+            body = b"complete text"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body) + (4 if self.path == "/short-text" else 0)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path in RAW_RESPONSES:
             content_type, text = RAW_RESPONSES[self.path]
             self.send_response(200)
@@ -234,6 +247,16 @@ class GatewayTest(unittest.TestCase):
     def test_does_not_follow_redirects(self) -> None:
         with self.assertRaisesRegex(BridgeError, "302"):
             Gateway(self.url).call(Operation("redirect", "", "GET", "/redirect"), {})
+
+    def test_rejects_response_that_ends_before_declared_length(self) -> None:
+        gateway = Gateway(self.url)
+        with self.assertRaisesRegex(BridgeError, "ended before its declared length"):
+            gateway.call(Operation("short", "", "GET", "/short-text"), {})
+
+    def test_accepts_exact_length_and_bodyless_head_responses(self) -> None:
+        gateway = Gateway(self.url)
+        self.assertEqual(gateway.call(Operation("complete", "", "GET", "/complete-text"), {}), "complete text")
+        self.assertEqual(gateway.call(Operation("head", "", "HEAD", "/complete-text"), {}), "")
 
     def test_caps_response(self) -> None:
         with self.assertRaisesRegex(BridgeError, "1 MiB"):

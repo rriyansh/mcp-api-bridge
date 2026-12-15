@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import sys
+from collections import Counter
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -128,6 +129,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             if any(not name.strip() or name != name.strip() for name in args.expect_tool):
                 raise BridgeError("Expected tool names must be nonempty and have no surrounding whitespace")
+            duplicates = sorted(name for name, count in Counter(args.expect_tool).items() if count > 1)
+            if duplicates:
+                raise BridgeError(f"Duplicate expected tool names: {', '.join(duplicates)}")
             selected_ops = load_operations(
                 args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
                 allow_empty_selection=True,

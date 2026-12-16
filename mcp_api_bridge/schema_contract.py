@@ -40,9 +40,7 @@ def _normalized(schema: Any) -> Any:
     for key, value in schema.items():
         if key in _SCHEMA_MAPS and isinstance(value, dict):
             value = {name: _normalized(child) for name, child in value.items()}
-        elif key in _SCHEMA_ARRAYS and isinstance(value, list):
-            value = [_normalized(child) for child in value]
-        elif key == "items" and isinstance(value, list):
+        elif (key in _SCHEMA_ARRAYS or key == "items") and isinstance(value, list):
             value = [_normalized(child) for child in value]
         elif key in _SCHEMA_VALUES:
             value = _normalized(value)

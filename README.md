@@ -10,6 +10,15 @@
 
 Read the [MCP API Bridge case study](https://iamreyansh.online/projects/mcp-api-bridge) for the design and tested loopback demo, or find more tools on [Reyansh Dixit’s GitHub profile](https://github.com/rriyansh).
 
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Runtime and packaging | Python 3.11+, Setuptools, and the `mcp-api-bridge` CLI |
+| Parsing and validation | PyYAML, graphql-core, and jsonschema; local API definitions become tool descriptions and input schemas |
+| Serving and deployment | MCP Python SDK with local stdio; optional non-root Docker image; no LLM required |
+| Verification | `unittest` across Linux, macOS, and Windows, a committed input-schema contract check, and offline container smoke tests in GitHub Actions |
+
 ## Quickstart & Run Commands
 
 Python 3.11+.

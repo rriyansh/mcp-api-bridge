@@ -165,6 +165,40 @@ comparison; it does not start the server or enable writes elsewhere. This
 compares names and enabled status; it does not detect changes to a tool's
 schema or backend behavior.
 
+### Check for tool input schema drift
+
+Generate a baseline once, review it, and commit it alongside the API spec:
+
+```sh
+mcp-api-bridge check examples/openapi.yaml --snapshot-schema > examples/openapi.schema-baseline.json
+git diff -- examples/openapi.schema-baseline.json
+```
+
+Run the comparison in CI without regenerating the baseline:
+
+```sh
+mcp-api-bridge check examples/openapi.yaml --expect-schema-file examples/openapi.schema-baseline.json
+```
+
+Use the same flags as `serve`, including path, method and tag filters and
+`--allow-write` if intended. Neither command contacts an API. The versioned
+baseline contains tool names, JSON Pointer paths and SHA-256 hashes, not raw
+schemas, defaults, or example values. Publish it only if those names and paths
+are safe to share. IDs, timestamps and absolute paths are not added.
+
+The checker hashes the full compiled input schema. JSON object key order and
+ordering within JSON Schema `required`, `enum`, `type` and
+`dependentRequired` lists do not affect a hash. Order is preserved for
+`prefixItems`, other schema arrays, and instance data such as example arrays.
+The output separates missing or unexpected tools from changed input schemas.
+For changed tools, it reports added, removed and changed named parameters
+(including nested object fields and fields under array items). A same-parent
+remove/add with a uniquely matching schema and requiredness is labeled a
+**likely** rename, not a proven rename. Changes inside union branches or
+elsewhere still affect the full hash even when no individual path is reported.
+Exit 0 means match, exit 1 means drift, and exit 2 means invalid input.
+The original name-only options still work and have the same output.
+
 ### Diagnose a tool missing from the MCP client
 
 Start with the same local spec and path, method, and tag filters that the client

@@ -12,6 +12,7 @@ from collections import Counter
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from . import schema_contract
 from .ir import BridgeError, Operation, validate_operations
 from .parsers import load_operations
 from .parsers.openapi_parser import Selection
@@ -40,7 +41,10 @@ def _closed_stdout_pipe(exc: OSError) -> bool:
 
 
 def _write_json(value: object) -> None:
-    payload = json.dumps(value, indent=2, sort_keys=True, allow_nan=False)
+    _write_output(json.dumps(value, indent=2, sort_keys=True, allow_nan=False))
+
+
+def _write_output(payload: str) -> None:
     try:
         print(payload, flush=True)
     except OSError as exc:
@@ -123,6 +127,10 @@ def main(argv: list[str] | None = None) -> int:
                                   help="Expected enabled tool name; repeat for each tool in the catalog")
             expected.add_argument("--expect-tools-file", type=Path, metavar="JSON",
                                   help="Read expected enabled tool names from a local JSON array")
+            expected.add_argument("--snapshot-schema", action="store_true",
+                                  help="Print a JSON baseline for the enabled input schemas")
+            expected.add_argument("--expect-schema-file", type=Path, metavar="JSON",
+                                  help="Check enabled input schemas against a JSON baseline")
         if name in {"serve", "explain", "check"}:
             cmd.add_argument("--allow-write", action="store_true")
         if name == "serve":
@@ -151,13 +159,25 @@ def main(argv: list[str] | None = None) -> int:
                 frozenset(args.omit_optional_query or ()), args.omit_optional_body,
             )
         if args.command == "check":
-            expected_names = _expected_catalog_names(args.expect_tool, args.expect_tools_file)
+            use_contract = args.snapshot_schema or args.expect_schema_file is not None
+            expected_names = None if use_contract else _expected_catalog_names(args.expect_tool, args.expect_tools_file)
+            baseline = schema_contract.read_snapshot(args.expect_schema_file) if args.expect_schema_file else None
             selected_ops = load_operations(
                 args.spec, args.format, graphql_path=args.graphql_path, selection=selection,
                 allow_empty_selection=True,
             )
             operations = validate_operations(selected_ops) if selected_ops else {}
-            active_names = set(_active_tools(operations, allow_write=args.allow_write))
+            active = _active_tools(operations, allow_write=args.allow_write)
+            if use_contract:
+                contract = schema_contract.snapshot(active)
+                if baseline is None:
+                    _write_output(schema_contract.render_snapshot(contract))
+                    return 0
+                result = schema_contract.compare(baseline, contract)
+                _write_json(result)
+                return 0 if result["ok"] else 1
+            assert expected_names is not None
+            active_names = set(active)
             missing = sorted(expected_names - active_names)
             unexpected = sorted(active_names - expected_names)
             ok = not missing and not unexpected

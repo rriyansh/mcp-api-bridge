@@ -1,0 +1,12 @@
+{
+  "tools": {
+    "get_book": {
+      "parameters": {
+        "/properties/path/properties/book": "a9f2463dfcbee92fc0fcda8465b3d76f3b0e06c3aa9bf3e7e4b825c4d175981a",
+        "/properties/query/properties/language": "8cd9928b2d8bedbd2165fd126b616eb332e2fc917ee11fbd97c0cc86606b2751"
+      },
+      "sha256": "6886f75a4689dae8e027aa25e1848013286f7e722c858c234097c3bb26058db5"
+    }
+  },
+  "version": 1
+}

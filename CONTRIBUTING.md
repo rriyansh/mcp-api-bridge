@@ -29,3 +29,22 @@ python -m compileall -q mcp_api_bridge tests
 
 Use GitHub's private vulnerability reporting if enabled. Do not share
 potentially sensitive details in a public issue.
+
+## Testing the packaged CLI
+
+An editable install can mask a missing package file. Before changing package
+layout or release metadata, install a built wheel into a fresh environment and
+run the credential-free demo **outside the source checkout**. On a POSIX shell,
+from the repo root:
+
+```sh
+work="$(mktemp -d)"
+python -m pip wheel --no-deps --wheel-dir "$work" .
+python -m venv "$work/venv"
+"$work/venv/bin/python" -m pip install "$work"/mcp_api_bridge-*.whl
+(cd "$work" && "$work/venv/bin/mcp-api-bridge" demo)
+```
+
+This exercises the installed entry point, the OpenAPI fixture embedded in the
+wheel, and an MCP call to a temporary loopback server. It does not send requests
+to a public API or require credentials. Delete the temporary directory when done.

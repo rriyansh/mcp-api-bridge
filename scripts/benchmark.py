@@ -35,7 +35,9 @@ def main() -> None:
         spec.write_text(json.dumps(source), encoding="utf-8")
         def run() -> float:
             start = time.perf_counter()
-            assert len(validate_operations(load_operations(spec))) == args.operations
+            compiled_count = len(validate_operations(load_operations(spec)))
+            if compiled_count != args.operations:
+                raise RuntimeError(f"Expected {args.operations} compiled operations; got {compiled_count}")
             return (time.perf_counter() - start) * 1000.0
         run()
         elapsed = [run() for _ in range(args.runs)]

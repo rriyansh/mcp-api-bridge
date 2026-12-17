@@ -67,6 +67,14 @@ class CatalogCheckTests(unittest.TestCase):
             self.assertEqual(mixed.returncode, 2)
             self.assertEqual(mixed.stdout, "")
 
+    def test_expected_tools_file_accepts_utf8_byte_order_mark(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "expected.json"
+            manifest.write_text('["get_book"]', encoding="utf-8-sig")
+            result = run_check("--expect-tools-file", str(manifest))
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            self.assertTrue(json.loads(result.stdout)["ok"])
+
     def test_invalid_expected_tools_files_are_usage_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = Path(directory) / "expected.json"

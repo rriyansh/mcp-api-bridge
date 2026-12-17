@@ -91,7 +91,7 @@ def _expected_catalog_names(names: list[str] | None, manifest: Path | None) -> s
         if len(raw) > limit:
             raise BridgeError("Expected tools file exceeds 64 KiB")
         try:
-            names = json.loads(raw.decode("utf-8"))
+            names = json.loads(raw.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise BridgeError("Expected tools file must contain a UTF-8 JSON array") from None
     if not isinstance(names, list) or not names or any(

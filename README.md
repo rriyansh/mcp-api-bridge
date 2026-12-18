@@ -178,6 +178,11 @@ mcp-api-bridge check examples/openapi.yaml --snapshot-schema > examples/openapi.
 git diff -- examples/openapi.schema-baseline.json
 ```
 
+Keep the same method, path, and write-permission flags when generating and
+checking a baseline. A different filter changes the selected tool list and
+can report tools as missing or unexpected even if the underlying schema
+didn't change.
+
 Run the comparison in CI without regenerating the baseline:
 
 ```sh

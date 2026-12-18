@@ -108,7 +108,7 @@ def read_snapshot(path: Path) -> dict[str, Any]:
     if len(raw) > _MAX_BYTES:
         raise BridgeError("Schema baseline exceeds 8 MiB")
     try:
-        manifest = json_value(raw.decode("utf-8"))
+        manifest = json_value(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError, RecursionError):
         raise BridgeError("Invalid schema baseline: expected UTF-8 JSON with unique keys") from None
 

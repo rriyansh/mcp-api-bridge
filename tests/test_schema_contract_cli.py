@@ -132,6 +132,13 @@ class SchemaContractTests(unittest.TestCase):
         self.assertEqual(json.loads(self.freeze("--method", "post", "--allow-write"))["tools"].keys(),
                          {"create_book"})
 
+    def test_schema_baseline_accepts_a_utf8_bom(self):
+        baseline = self.freeze()
+        self.baseline.write_text(baseline, encoding="utf-8-sig")
+        result = self.verify()
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(json.loads(result.stdout)["schema_changes"], {})
+
     def test_malformed_or_mixed_baseline_is_usage_error(self):
         for content in ('["list_books"]', '{"version":1,"version":1,"tools":{}}',
                         '{"version":true,"tools":{}}',
